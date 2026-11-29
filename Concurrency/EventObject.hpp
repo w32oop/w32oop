@@ -54,7 +54,7 @@ namespace w32oop::concurrency {
 		bool wait(DWORD timeout = INFINITE) const;
 
 		inline bool signaled() const {
-			return wait(0) == WAIT_OBJECT_0;
+			return wait(0);
 		}
 
 		/// <summary>
