@@ -220,7 +220,8 @@ def build_examples(examples_dir, obj_dir, link_exe='link.exe', max_workers=None)
 
         write_output(f"\n\033[4m\033[96m{task_number}> {example_name}\033[0m\n")
         demo_obj = os.path.join(example_obj_dir, "demo.obj")
-        compile_cmd = make_compile_cmd(demo_cpp, demo_obj, include_dirs=[root_dir], extra_flags=())
+        # W32USE_SIMPLE enables the convenience using-declarations/using-directives in w32use.hpp
+        compile_cmd = make_compile_cmd(demo_cpp, demo_obj, include_dirs=[root_dir], extra_flags=('/DW32USE_SIMPLE',))
         compile_cmd.append(f'/I"{root_dir}"')
         write_output(f"\033[94m{task_number}> {' '.join(compile_cmd)}\033[0m\n")
 

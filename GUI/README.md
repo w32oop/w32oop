@@ -26,6 +26,15 @@ Obviously, if you have to use `force_focus`, you should define the `W32OOP_GUI_U
 1. Include the `<w32use.hpp>` in your project
 2. Extend the `Window` class
 
+> **Namespace note:** the examples below use unqualified names such as `Window`, `Button`, and `EventData`. `w32use.hpp` no longer imports these names into the global namespace by default, so define `W32USE_SIMPLE` before including it (or use the fully qualified names, e.g. `w32oop::ui::Window`).
+>
+> ```cpp
+> #define W32USE_SIMPLE
+> #include <w32use.hpp>
+> ```
+>
+> See the [project README](../README.md#w32use_simple) for details.
+
 ## What to do?
 
 **Override the following function**
