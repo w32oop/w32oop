@@ -223,5 +223,14 @@
     <ClInclude Include="StatusBarExample.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="ListViewExample.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="SimpleListViewExample.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="TableViewExample.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

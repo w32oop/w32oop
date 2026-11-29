@@ -10,9 +10,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #endif
 
 #include "./def.hpp"
-#include <cstdint>
-#include <string_view>
-#include <stdexcept>
 
 
 namespace w32oop::exceptions {

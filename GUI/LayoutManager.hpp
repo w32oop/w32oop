@@ -11,13 +11,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 #include "./def.hpp"
 #include "./Window.hpp"
-
 #include <climits>
-#include <cstddef>
-#include <algorithm>
-#include <functional>
-#include <unordered_map>
-#include <vector>
 
 
 namespace w32oop::ui {

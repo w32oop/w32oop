@@ -11,8 +11,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 #include "./def.hpp"
 #include "./Window.hpp"
-#include <set>
-#include <optional>
 
 
 namespace w32oop::exceptions {

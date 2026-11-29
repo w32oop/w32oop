@@ -1,4 +1,5 @@
 ﻿#include "FoundationLib.hpp"
+#include <cwctype>
 using namespace std;
 using namespace w32oop;
 std::atomic<unsigned long long> w32oop::ui::BaseSystemWindow::ctlid_generator{0x100};
@@ -25,7 +26,6 @@ HWND w32oop::ui::foundation::ChildControlWindow::new_window() {
 		(HMENU)(LONG_PTR)(ctlid), GetModuleHandle(NULL), this
 	);
 	if (!w) return NULL;
-	SetWindowLongPtrW(w, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 	return w;
 }
 
@@ -76,7 +76,6 @@ HWND w32oop::ui::foundation::InputDialog::new_window() {
 		0, GetModuleHandle(NULL), this
 	);
 	if (!w) return NULL;
-	SetWindowLongPtrW(w, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 	return w;
 }
 
@@ -321,4 +320,455 @@ void w32oop::ui::foundation::InputDialog::setMultiple(bool multiple) {
 	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | (multiple ? v : 0));
 	editBox.create();
 	post(WM_SIZE); // 更新布局
+}
+
+void w32oop::ui::foundation::ListView::set_view(View view) {
+	validate_hwnd();
+	LONG_PTR style = get_style() & ~LVS_TYPEMASK;
+	switch (view) {
+	case View::Icon: style |= LVS_ICON; break;
+	case View::SmallIcon: style |= LVS_SMALLICON; break;
+	case View::List: style |= LVS_LIST; break;
+	case View::Report: style |= LVS_REPORT; break;
+	}
+	override_style(style);
+	SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+		SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	InvalidateRect(hwnd, NULL, TRUE);
+#if defined(LVM_SETVIEW) && defined(LV_VIEW_ICON)
+	// Also use the official message when ComCtl32 v6 is loaded. It is ignored
+	// by v5, where the style change above is what switches the view.
+	int lvView = -1;
+	switch (view) {
+	case View::Icon: lvView = LV_VIEW_ICON; break;
+	case View::SmallIcon: lvView = LV_VIEW_SMALLICON; break;
+	case View::List: lvView = LV_VIEW_LIST; break;
+	case View::Report: lvView = LV_VIEW_DETAILS; break;
+	}
+	if (lvView >= 0) send(LVM_SETVIEW, (WPARAM)lvView, 0);
+#endif
+}
+
+w32oop::ui::foundation::ListView::View w32oop::ui::foundation::ListView::get_view() const {
+	switch (get_style() & LVS_TYPEMASK) {
+	case LVS_SMALLICON: return View::SmallIcon;
+	case LVS_LIST: return View::List;
+	case LVS_REPORT: return View::Report;
+	default: return View::Icon;
+	}
+}
+
+int w32oop::ui::foundation::ListView::add_column(const std::wstring& text, int width, int format) {
+	validate_hwnd();
+	LVCOLUMNW column{};
+	column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT | LVCF_SUBITEM;
+	column.fmt = format;
+	column.cx = scaled(width);
+	column.pszText = const_cast<LPWSTR>(text.c_str());
+	column.iSubItem = column_count();
+	return (int)send(LVM_INSERTCOLUMNW, (WPARAM)column.iSubItem, (LPARAM)&column);
+}
+
+void w32oop::ui::foundation::ListView::set_column_text(int index, const std::wstring& text) {
+	validate_hwnd();
+	if (index < 0 || index >= column_count()) return;
+	LVCOLUMNW column{};
+	column.mask = LVCF_TEXT;
+	column.pszText = const_cast<LPWSTR>(text.c_str());
+	send(LVM_SETCOLUMNW, (WPARAM)index, (LPARAM)&column);
+}
+
+void w32oop::ui::foundation::ListView::set_column_width(int index, int width) {
+	validate_hwnd();
+	if (index < 0 || index >= column_count()) return;
+	send(LVM_SETCOLUMNWIDTH, (WPARAM)index, MAKELPARAM(scaled(width), 0));
+}
+
+int w32oop::ui::foundation::ListView::get_column_width(int index) const {
+	if (index < 0 || index >= column_count()) return 0;
+	return unscaled((int)send(LVM_GETCOLUMNWIDTH, (WPARAM)index, 0));
+}
+
+int w32oop::ui::foundation::ListView::column_count() const {
+	HWND header = (HWND)send(LVM_GETHEADER, 0, 0);
+	return header ? Header_GetItemCount(header) : 0;
+}
+
+void w32oop::ui::foundation::ListView::delete_column(int index) {
+	validate_hwnd();
+	if (index < 0 || index >= column_count()) return;
+	send(LVM_DELETECOLUMN, (WPARAM)index, 0);
+	cellCache.clear();
+}
+
+void w32oop::ui::foundation::ListView::clear_columns() {
+	for (int index = column_count() - 1; index >= 0; --index) {
+		delete_column(index);
+	}
+}
+
+void w32oop::ui::foundation::ListView::set_item_count(int count, bool keepScroll) {
+	validate_hwnd();
+	if (count < 0) count = 0;
+	cellCache.clear();
+	send(LVM_SETITEMCOUNT, (WPARAM)count, (LPARAM)(keepScroll ? LVSICF_NOSCROLL : 0));
+}
+
+int w32oop::ui::foundation::ListView::item_count() const {
+	return (int)send(LVM_GETITEMCOUNT, 0, 0);
+}
+
+std::wstring w32oop::ui::foundation::ListView::item_text(int item, int subItem) const {
+	if (item < 0 || item >= item_count() || subItem < 0) return {};
+	std::wstring buffer(4096, L'\0');
+	LVITEMW lvitem{};
+	lvitem.iSubItem = subItem;
+	lvitem.cchTextMax = (int)buffer.size();
+	lvitem.pszText = buffer.data();
+	LRESULT copied = send(LVM_GETITEMTEXTW, (WPARAM)item, (LPARAM)&lvitem);
+	if (copied <= 0) return {};
+	buffer.resize((size_t)copied);
+	return buffer;
+}
+
+void w32oop::ui::foundation::ListView::onGetItem(ItemProvider provider) {
+	itemProvider = std::move(provider);
+	cellCache.clear();
+}
+
+void w32oop::ui::foundation::ListView::onFindItem(FindHandler handler) {
+	findHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::invalidate_item_cache() {
+	cellCache.clear();
+}
+
+bool w32oop::ui::foundation::ListView::multiple() const {
+	return !(get_style() & LVS_SINGLESEL);
+}
+
+void w32oop::ui::foundation::ListView::multiple(bool enable) {
+	validate_hwnd();
+	if (enable) {
+		remove_style(LVS_SINGLESEL);
+		return;
+	}
+	const int keep = get_selected_item();
+	add_style(LVS_SINGLESEL);
+	clear_selection();
+	if (keep >= 0) set_selection_state(true, keep);
+}
+
+int w32oop::ui::foundation::ListView::get_selected_item() const {
+	return (int)send(LVM_GETNEXTITEM, (WPARAM)-1, LVNI_SELECTED);
+}
+
+std::vector<int> w32oop::ui::foundation::ListView::get_selected_items() const {
+	std::vector<int> result;
+	int index = -1;
+	while ((index = (int)send(LVM_GETNEXTITEM, (WPARAM)index, LVNI_SELECTED)) != -1) {
+		result.push_back(index);
+	}
+	return result;
+}
+
+int w32oop::ui::foundation::ListView::selection_count() const {
+	return (int)send(LVM_GETSELECTEDCOUNT, 0, 0);
+}
+
+void w32oop::ui::foundation::ListView::set_selection_state(bool selected, int index) {
+	validate_hwnd();
+	if (index < 0 || index >= item_count()) return;
+	LVITEMW item{};
+	item.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+	item.state = selected ? (LVIS_SELECTED | LVIS_FOCUSED) : 0;
+	send(LVM_SETITEMSTATE, (WPARAM)index, (LPARAM)&item);
+	if (selected) ensure_visible(index);
+}
+
+void w32oop::ui::foundation::ListView::clear_selection() {
+	validate_hwnd();
+	LVITEMW item{};
+	item.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+	item.state = 0;
+	send(LVM_SETITEMSTATE, (WPARAM)-1, (LPARAM)&item);
+}
+
+int w32oop::ui::foundation::ListView::get_top_index() const {
+	return (int)send(LVM_GETTOPINDEX, 0, 0);
+}
+
+void w32oop::ui::foundation::ListView::ensure_visible(int index) {
+	validate_hwnd();
+	if (index < 0 || index >= item_count()) return;
+	send(LVM_ENSUREVISIBLE, (WPARAM)index, FALSE);
+}
+
+void w32oop::ui::foundation::ListView::set_large_image_list(HIMAGELIST imageList) {
+	validate_hwnd();
+	send(LVM_SETIMAGELIST, LVSIL_NORMAL, (LPARAM)imageList);
+}
+
+void w32oop::ui::foundation::ListView::set_small_image_list(HIMAGELIST imageList) {
+	validate_hwnd();
+	send(LVM_SETIMAGELIST, LVSIL_SMALL, (LPARAM)imageList);
+}
+
+void w32oop::ui::foundation::ListView::set_state_image_list(HIMAGELIST imageList) {
+	validate_hwnd();
+	send(LVM_SETIMAGELIST, LVSIL_STATE, (LPARAM)imageList);
+}
+
+HIMAGELIST w32oop::ui::foundation::ListView::get_large_image_list() const {
+	return (HIMAGELIST)send(LVM_GETIMAGELIST, LVSIL_NORMAL, 0);
+}
+
+HIMAGELIST w32oop::ui::foundation::ListView::get_small_image_list() const {
+	return (HIMAGELIST)send(LVM_GETIMAGELIST, LVSIL_SMALL, 0);
+}
+
+HIMAGELIST w32oop::ui::foundation::ListView::get_state_image_list() const {
+	return (HIMAGELIST)send(LVM_GETIMAGELIST, LVSIL_STATE, 0);
+}
+
+void w32oop::ui::foundation::ListView::extended_view_style(DWORD styles) {
+	validate_hwnd();
+	send(LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LPARAM)styles);
+}
+
+DWORD w32oop::ui::foundation::ListView::extended_view_style() const {
+	return (DWORD)send(LVM_GETEXTENDEDLISTVIEWSTYLE, 0, 0);
+}
+
+bool w32oop::ui::foundation::ListView::full_row_select() const {
+	return (extended_view_style() & LVS_EX_FULLROWSELECT) != 0;
+}
+
+void w32oop::ui::foundation::ListView::full_row_select(bool enable) {
+	DWORD styles = extended_view_style();
+	if (enable) styles |= LVS_EX_FULLROWSELECT;
+	else styles &= ~LVS_EX_FULLROWSELECT;
+	extended_view_style(styles);
+}
+
+void w32oop::ui::foundation::ListView::onClick(CEventHandler handler) {
+	onClickHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onDblclick(CEventHandler handler) {
+	onDblclickHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onRightClick(CEventHandler handler) {
+	onRightClickHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onRightDblclick(CEventHandler handler) {
+	onRightDblclickHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onActivated(CEventHandler handler) {
+	onActivatedHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onChanged(CEventHandler handler) {
+	onChangedHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onChanging(CEventHandler handler) {
+	onChangingHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onDragStart(CEventHandler handler) {
+	onDragStartHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onRightDragStart(CEventHandler handler) {
+	onRightDragStartHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onKeyDown(CEventHandler handler) {
+	onKeyDownHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onColumnClick(CEventHandler handler) {
+	onColumnClickHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::onColumnDropdown(CEventHandler handler) {
+	onColumnDropdownHandler = std::move(handler);
+}
+
+void w32oop::ui::foundation::ListView::register_notification(msg_t code, CEventHandler* handler) {
+	addEventListener(code + WINDOW_NOTIFICATION_CODES, [this, handler](EventData& ev) {
+		if (ev.hwnd != hwnd || !ev.is_notification() || !handler || !*handler) return;
+		ev.preventDefault();
+		(*handler)(ev);
+	});
+}
+
+void w32oop::ui::foundation::ListView::handleGetDispInfo(EventData& ev) {
+	if (!itemProvider || !ev.lParam) return;
+	auto& info = *reinterpret_cast<NMLVDISPINFOW*>(ev.lParam);
+	const int row = info.item.iItem;
+	const int column = info.item.iSubItem;
+	if (row < 0 || column < 0) return;
+
+	Item value = itemProvider(row, column);
+	const unsigned long long key =
+		(static_cast<unsigned long long>(static_cast<unsigned int>(row)) << 32)
+		| static_cast<unsigned int>(column);
+	std::wstring& cached = cellCache[key];
+	if (cached.empty()) cached = std::move(value.text);
+
+	if (info.item.pszText && info.item.cchTextMax > 0) {
+		wcsncpy_s(info.item.pszText, static_cast<std::size_t>(info.item.cchTextMax),
+			cached.c_str(), _TRUNCATE);
+	}
+	else {
+		info.item.pszText = cached.data();
+	}
+	info.item.mask = LVIF_TEXT;
+	if (value.image >= 0) {
+		info.item.iImage = value.image;
+		info.item.mask |= LVIF_IMAGE;
+	}
+}
+
+void w32oop::ui::foundation::ListView::handleFindItem(EventData& ev) {
+	if (!findHandler || !ev.lParam) return;
+	auto& info = *reinterpret_cast<NMLVFINDITEMW*>(ev.lParam);
+	// Windows usually sets LVFI_STRING | LVFI_PARTIAL, but do not depend on it:
+	// pass the search text whenever there is one.
+	std::wstring text;
+	if (info.lvfi.psz) text = info.lvfi.psz;
+	ev.returnValue(findHandler(text, info.iStart));
+}
+
+void w32oop::ui::foundation::ListView::setup_event_handlers() {
+	WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
+	if (!(GetWindowLongPtrW(hwnd, GWL_STYLE) & LVS_OWNERDATA)) {
+		throw window_illegal_state_exception("ListView requires LVS_OWNERDATA");
+	}
+	// These two carry data requests, not user-facing events.
+	WINDOW_add_notification_handler(LVN_GETDISPINFO, handleGetDispInfo);
+	WINDOW_add_notification_handler(LVN_ODFINDITEM, handleFindItem);
+	// User-facing notifications.
+	register_notification(NM_CLICK, &onClickHandler);
+	register_notification(NM_DBLCLK, &onDblclickHandler);
+	register_notification(NM_RCLICK, &onRightClickHandler);
+	register_notification(NM_RDBLCLK, &onRightDblclickHandler);
+	register_notification(LVN_ITEMACTIVATE, &onActivatedHandler);
+	register_notification(LVN_ITEMCHANGED, &onChangedHandler);
+	register_notification(LVN_ITEMCHANGING, &onChangingHandler);
+	register_notification(LVN_BEGINDRAG, &onDragStartHandler);
+	register_notification(LVN_BEGINRDRAG, &onRightDragStartHandler);
+	register_notification(LVN_KEYDOWN, &onKeyDownHandler);
+	register_notification(LVN_COLUMNCLICK, &onColumnClickHandler);
+	register_notification(LVN_COLUMNDROPDOWN, &onColumnDropdownHandler);
+}
+
+void w32oop::ui::foundation::SimpleListView::install_default_handlers() {
+	auto data = model;
+	onGetItem([data](int row, int column) {
+		ListView::Item item;
+		if (row < 0 || static_cast<std::size_t>(row) >= data->rows.size()) return item;
+		const SimpleListView::Row& value = data->rows[static_cast<std::size_t>(row)];
+		if (column >= 0 && static_cast<std::size_t>(column) < value.cells.size()) {
+			item.text = value.cells[static_cast<std::size_t>(column)];
+		}
+		item.image = column ? -1 : value.image;
+		return item;
+	});
+	onFindItem([data](const std::wstring& text, int startRow) -> int {
+		const int count = static_cast<int>(data->rows.size());
+		if (text.empty() || count <= 0) return -1;
+		int first = startRow;
+		if (first < 0 || first >= count) first = 0;
+		for (int i = 0; i < count; ++i) {
+			const int row = (first + i) % count;
+			const std::vector<std::wstring>& cells = data->rows[static_cast<std::size_t>(row)].cells;
+			if (cells.empty() || cells.front().size() < text.size()) continue;
+			const std::wstring& value = cells.front();
+			bool matches = true;
+			for (std::size_t c = 0; c < text.size(); ++c) {
+				if (std::towlower(value[c]) != std::towlower(text[c])) {
+					matches = false;
+					break;
+				}
+			}
+			if (matches) return row;
+		}
+		return -1;
+	});
+}
+
+void w32oop::ui::foundation::SimpleListView::set_columns(const std::vector<Column>& newColumns) {
+	columns = newColumns;
+	apply_columns();
+}
+
+void w32oop::ui::foundation::SimpleListView::apply_columns() {
+	if (!is_alive()) return;
+	clear_columns();
+	for (const Column& column : columns) {
+		add_column(column.text, column.width, column.format);
+	}
+}
+
+void w32oop::ui::foundation::SimpleListView::sync_item_count(bool keepScroll) {
+	if (!is_alive()) return;
+	set_item_count(row_count(), keepScroll);
+}
+
+void w32oop::ui::foundation::SimpleListView::onCreated() {
+	Window::onCreated();
+	apply_columns();
+	sync_item_count(false);
+}
+
+void w32oop::ui::foundation::SimpleListView::set_rows(std::vector<Row> newRows) {
+	model->rows = std::move(newRows);
+	sync_item_count(false);
+	if (is_alive()) clear_selection();
+}
+
+void w32oop::ui::foundation::SimpleListView::insert_row(int index, Row row) {
+	const int count = row_count();
+	if (index < 0) index = 0;
+	if (index > count) index = count;
+	model->rows.insert(model->rows.begin() + index, std::move(row));
+	sync_item_count(true);
+}
+
+void w32oop::ui::foundation::SimpleListView::set_row(int index, Row row) {
+	if (index < 0 || index >= row_count()) return;
+	model->rows[static_cast<std::size_t>(index)] = std::move(row);
+	sync_item_count(true);
+}
+
+void w32oop::ui::foundation::SimpleListView::remove_row(int index) {
+	if (index < 0 || index >= row_count()) return;
+	model->rows.erase(model->rows.begin() + index);
+	sync_item_count(true);
+}
+
+void w32oop::ui::foundation::SimpleListView::clear_rows() {
+	model->rows.clear();
+	sync_item_count(false);
+	if (is_alive()) clear_selection();
+}
+
+w32oop::ui::foundation::SimpleListView::Row
+w32oop::ui::foundation::SimpleListView::get_row(int index) const {
+	if (index < 0 || index >= row_count()) return Row{};
+	return model->rows[static_cast<std::size_t>(index)];
+}
+
+std::wstring w32oop::ui::foundation::SimpleListView::get_cell(int index, int column) const {
+	if (index < 0 || index >= row_count() || column < 0) return {};
+	const std::vector<std::wstring>& cells = model->rows[static_cast<std::size_t>(index)].cells;
+	if (static_cast<std::size_t>(column) >= cells.size()) return {};
+	return cells[static_cast<std::size_t>(column)];
 }

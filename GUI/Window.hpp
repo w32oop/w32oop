@@ -534,7 +534,8 @@ private:
 	LRESULT dispatchMessageToWindowAndGetResult(msg_t msg, WPARAM wParam, LPARAM lParam, bool isNotification = false);
 	void _RunScheduledInvokeLaterTask(UINT msg, WPARAM wParam, LPARAM lParam);
 
-	LRESULT destroy_handler_internal(WPARAM wParam, LPARAM lParam);
+	virtual LRESULT destroy_handler_internal(WPARAM wParam, LPARAM lParam) final;
+	virtual LRESULT destroy_handler_last_internal(WPARAM wParam, LPARAM lParam) final;
 
 	using __EventRouter = std::unordered_map<msg_t,
 		std::vector<

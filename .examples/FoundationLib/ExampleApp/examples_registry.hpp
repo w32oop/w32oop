@@ -8,6 +8,8 @@
 #include "EditExample.hpp"
 #include "CheckBoxExample.hpp"
 #include "ListBoxExample.hpp"
+#include "ListViewExample.hpp"
+#include "SimpleListViewExample.hpp"
 #include "TrackBarExample.hpp"
 #include "StatusBarExample.hpp"
 #pragma endregion
@@ -21,6 +23,8 @@ static const std::vector<MyExample> Examples{
 	MyExample(L"Edit", [](HWND parent) { return std::make_shared<EditExample>(parent); }),
 	MyExample(L"CheckBox", [](HWND parent) { return std::make_shared<CheckBoxExample>(parent); }),
 	MyExample(L"ListBox", [](HWND parent) { return std::make_shared<ListBoxExample>(parent); }),
+	MyExample(L"ListView", [](HWND parent) { return std::make_shared<ListViewExample>(parent); }),
+	MyExample(L"SimpleListView", [](HWND parent) { return std::make_shared<SimpleListViewExample>(parent); }),
 	MyExample(L"TrackBar", [](HWND parent) { return std::make_shared<TrackBarExample>(parent); }),
 	MyExample(L"StatusBar", [](HWND parent) { return std::make_shared<StatusBarExample>(parent); }),
 	MyExample(L"---", [](HWND) { return nullptr; }),

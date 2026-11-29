@@ -307,7 +307,6 @@ WINDOW_PROCESS_OBJECT_MEMBERS(w32oop_ui_window_move_ctor_object)
 	if (hwnd) {
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
 		managed[hwnd] = this;
-		SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 	}
 }
 Window& Window::operator=(Window&& other) noexcept {
@@ -325,7 +324,6 @@ Window& Window::operator=(Window&& other) noexcept {
 	if (hwnd) {
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
 		managed[hwnd] = this;
-		SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 	}
 
 	w32oop_ui_window_move_assignment_end();
@@ -353,13 +351,13 @@ void Window::create() {
 		throw window_creation_failure_exception();
 	}
 	try {
-		_XxxInternalFixDpiForWindow();
-		delete setup_info;
-		setup_info = nullptr;
 		{
 			SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
 			managed[hwnd] = this;
 		}
+		_XxxInternalFixDpiForWindow();
+		delete setup_info;
+		setup_info = nullptr;
 		if (!window_font.is_valid()) {
 			bool isValid = false;
 			{
@@ -373,8 +371,8 @@ void Window::create() {
 		setup_event_handlers();
 		update_font();
 		m_onCreated();
-		onCreated();
 		_created = true;
+		onCreated();
 		if (_MyLayoutManager) try { _MyLayoutManager->doLayout(); } catch (...) {}
 	}
 	catch (std::exception& exc) {
@@ -641,12 +639,11 @@ LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	if (msg == WM_CREATE) {
 		CREATESTRUCT* pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
 		pThis = reinterpret_cast<Window*>(pCreate->lpCreateParams);
-		SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pThis));
-		pThis->hwnd = hwnd;
 	}
-	else {
-		pThis = reinterpret_cast<Window*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
-	}
+	else try {
+		SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
+		pThis = managed.at(hwnd);
+	} catch (...) { pThis = nullptr; }
 
 	if (pThis) {
 		auto result = pThis->_MyWndProc(msg, wParam, lParam);
@@ -657,12 +654,15 @@ LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		return result;
 	}
 	else {
-		return DefWindowProc(hwnd, msg, wParam, lParam);
+		return DefWindowProcW(hwnd, msg, wParam, lParam);
 	}
 }
 
 LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	if (!hwnd) return 0;
+	if (msg == WM_NCDESTROY) {
+		return destroy_handler_last_internal(wParam, lParam);
+	}
 	if (msg == WM_DESTROY) {
 		// 窗口被销毁
 		return destroy_handler_internal(wParam, lParam);
@@ -704,7 +704,7 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 						L", received WM_NOTIFY, lParam = " + to_wstring(lParam);
 					OutputDebugStringW(message.c_str());
 				}
-				return DefWindowProc(hwnd, msg, wParam, lParam);
+				return DefWindowProcW(hwnd, msg, wParam, lParam);
 			}
 			targetWindow = hdr.hwndFrom;
 			//notifCode = hdr.idFrom;
@@ -724,7 +724,7 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		}
 		catch (std::out_of_range&) {
 			// 找不到对应的窗口
-			return DefWindowProc(hwnd, msg, wParam, lParam);
+			return default_handler(hwnd, msg, wParam, lParam);
 		}
 	}
 	// 现在源窗口应该就是我们的窗口了。
@@ -882,14 +882,13 @@ Window::~Window() {
 		delete setup_info;
 		setup_info = nullptr;
 	}
-	if (!hwnd) return;
+	if (hwnd) destroy();
 	{
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
 		if (managed.contains(hwnd)) {
 			managed.erase(hwnd);
 		}
 	}
-	destroy();
 }
 
 int Window::run() {
@@ -1084,6 +1083,11 @@ LRESULT Window::destroy_handler_internal(WPARAM wParam, LPARAM lParam) {
 	auto result = default_handler(hwnd, WM_DESTROY, wParam, lParam);
 	// 必须清理钩子
 	remove_all_hot_key_on_window();
+	return result;
+}
+
+LRESULT Window::destroy_handler_last_internal(WPARAM wParam, LPARAM lParam) {
+	auto result = default_handler(hwnd, WM_NCDESTROY, wParam, lParam);
 	// 清理 managed
 	{
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);

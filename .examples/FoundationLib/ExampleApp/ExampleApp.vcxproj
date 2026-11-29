@@ -231,6 +231,9 @@
     <ClInclude Include="ButtonExample.hpp" />
     <ClInclude Include="EditExample.hpp" />
     <ClInclude Include="examples_registry.hpp" />
+    <ClInclude Include="ListViewExample.hpp" />
+    <ClInclude Include="SimpleListViewExample.hpp" />
+    <ClInclude Include="TableViewExample.hpp" />
     <ClInclude Include="StaticExample.hpp" />
     <ClInclude Include="StaticExExample.hpp" />
     <ClInclude Include="CheckBoxExample.hpp" />

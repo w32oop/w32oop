@@ -12,17 +12,24 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #include <string>
 #include <stdexcept>
 #include <cstdint>
+#include <cstdlib>
+#include <cstddef>
 #include <utility>
 #include <memory>
 #include <vector>
 #include <array>
+#include <set>
 #include <map>
+#include <unordered_map>
 #include <algorithm>
 #include <functional>
 #include <mutex>
 #include <format>
+#include <utility>
 #include <concepts>
+#include <optional>
 #include <type_traits>
+#include <string_view>
 #include <Windows.h>
 #include <windowsx.h>
 

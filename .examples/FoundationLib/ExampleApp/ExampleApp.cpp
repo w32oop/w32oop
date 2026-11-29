@@ -46,13 +46,23 @@ private:
 protected:
 	void doLayout() {
 		RECT rc = client_rect();
-		if (ChooseExample) ChooseExample.resize(10, 10, 100, rc.bottom - rc.top - 20);
-		if (lpExample) lpExample->resize(120, 10, rc.right - rc.left - 100 - 20 - 10, rc.bottom - rc.top - 20);
+		constexpr LONG LeftWidth = 120;
+		if (ChooseExample) ChooseExample.resize(10, 10, LeftWidth, rc.bottom - rc.top - 20);
+		if (lpExample) lpExample->resize(LeftWidth + 20, 10, rc.right - rc.left - LeftWidth - 20 - 10, rc.bottom - rc.top - 20);
 	}
 	virtual void setup_event_handlers() override {
 		WINDOW_add_handler(WM_SIZE, [this](EventData&) { doLayout(); });
 	}
 };
+
+static void BlockSubprocess() {
+	HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+	if (!k32) __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE);
+	PROCESS_MITIGATION_CHILD_PROCESS_POLICY f{};
+	f.NoChildProcessCreation = 1;
+	auto SetProcessMitigationPolicy = reinterpret_cast<decltype(&::SetProcessMitigationPolicy)>(GetProcAddress(k32, "SetProcessMitigationPolicy"));
+	SetProcessMitigationPolicy(ProcessChildProcessPolicy, &f, sizeof f);
+}
 
 int WINAPI wWinMain(
 	_In_ HINSTANCE hInstance,
@@ -63,6 +73,9 @@ int WINAPI wWinMain(
 	UNREFERENCED_PARAMETER(hInstance);
 	UNREFERENCED_PARAMETER(hPrevInstance);
 	UNREFERENCED_PARAMETER(pCmdLine);
+
+	BlockSubprocess();
+
 	INITCOMMONCONTROLSEX icce{};
 	icce.dwSize = sizeof(icce);
 	icce.dwICC = ICC_ALL_CLASSES;

@@ -11,8 +11,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 #include "./def.hpp"
 #include "./Window.hpp"
-#include <concepts>
-#include <optional>
 
 
 namespace w32oop::ui {
@@ -654,6 +652,245 @@ public:
 	void onbeforechange(std::function<void(EventData&)> callback2) {
 		this->callback = callback2;
 	}
+};
+
+class ListView : public BaseSystemWindow {
+public:
+	enum class View { Icon, SmallIcon, List, Report };
+
+	// One cell of the virtual list. image < 0 means "no image".
+	struct Item {
+		std::wstring text;
+		int image = -1;
+	};
+
+	using ItemProvider = std::function<Item(int row, int column)>;
+	// Returns the row that matches text, or -1. startRow is where the search
+	// should begin (already normalized by the framework).
+	using FindHandler = std::function<int(const std::wstring& text, int startRow)>;
+
+	static constexpr LONG STYLE_ICON =
+		WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_ICON;
+	static constexpr LONG STYLE_SMALLICON =
+		WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_SMALLICON;
+	static constexpr LONG STYLE_LIST =
+		WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_LIST;
+	static constexpr LONG STYLE_REPORT =
+		WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_REPORT;
+	static constexpr LONG STYLE = STYLE_REPORT;
+
+	ListView(HWND parent, int width, int height, int x = 0, int y = 0, LONG style = STYLE_REPORT)
+		: BaseSystemWindow(parent, L"", width, height, x, y, style) {
+	}
+	ListView() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE_REPORT) {}
+	ListView(ListView&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
+		w32oop_ui_window_move_ctor_object(itemProvider, other),
+		w32oop_ui_window_move_ctor_object(findHandler, other),
+		w32oop_ui_window_move_ctor_object(cellCache, other),
+		w32oop_ui_window_move_ctor_object(onClickHandler, other),
+		w32oop_ui_window_move_ctor_object(onDblclickHandler, other),
+		w32oop_ui_window_move_ctor_object(onRightClickHandler, other),
+		w32oop_ui_window_move_ctor_object(onRightDblclickHandler, other),
+		w32oop_ui_window_move_ctor_object(onActivatedHandler, other),
+		w32oop_ui_window_move_ctor_object(onChangedHandler, other),
+		w32oop_ui_window_move_ctor_object(onChangingHandler, other),
+		w32oop_ui_window_move_ctor_object(onDragStartHandler, other),
+		w32oop_ui_window_move_ctor_object(onRightDragStartHandler, other),
+		w32oop_ui_window_move_ctor_object(onKeyDownHandler, other),
+		w32oop_ui_window_move_ctor_object(onColumnClickHandler, other),
+		w32oop_ui_window_move_ctor_object(onColumnDropdownHandler, other) {
+	}
+	ListView& operator=(ListView&& other) noexcept {
+		w32oop_ui_window_move_assignment_start(other);
+		w32oop_ui_window_move_super(BaseSystemWindow, other);
+		w32oop_ui_window_move_object(itemProvider, other);
+		w32oop_ui_window_move_object(findHandler, other);
+		w32oop_ui_window_move_object(cellCache, other);
+		w32oop_ui_window_move_object(onClickHandler, other);
+		w32oop_ui_window_move_object(onDblclickHandler, other);
+		w32oop_ui_window_move_object(onRightClickHandler, other);
+		w32oop_ui_window_move_object(onRightDblclickHandler, other);
+		w32oop_ui_window_move_object(onActivatedHandler, other);
+		w32oop_ui_window_move_object(onChangedHandler, other);
+		w32oop_ui_window_move_object(onChangingHandler, other);
+		w32oop_ui_window_move_object(onDragStartHandler, other);
+		w32oop_ui_window_move_object(onRightDragStartHandler, other);
+		w32oop_ui_window_move_object(onKeyDownHandler, other);
+		w32oop_ui_window_move_object(onColumnClickHandler, other);
+		w32oop_ui_window_move_object(onColumnDropdownHandler, other);
+		w32oop_ui_window_move_assignment_end();
+	}
+	~ListView() override {}
+
+protected:
+	const std::wstring get_class_name() const override {
+		return WC_LISTVIEWW;
+	}
+	virtual void setup_event_handlers() override;
+
+public:
+	// View mode
+	void set_view(View view);
+	View get_view() const;
+
+	// Report columns
+	int add_column(const std::wstring& text, int width, int format = LVCFMT_LEFT);
+	void set_column_text(int index, const std::wstring& text);
+	void set_column_width(int index, int width);
+	int get_column_width(int index) const;
+	int column_count() const;
+	void delete_column(int index);
+	void clear_columns();
+
+	// Owner data
+	void set_item_count(int count, bool keepScroll = false);
+	int item_count() const;
+	std::wstring item_text(int item, int subItem = 0) const;
+	void onGetItem(ItemProvider provider);
+	void onFindItem(FindHandler handler);
+	// Drops the framework's cached cell strings so the next paint asks
+	// onGetItem() again. Use it when the provider's data changes.
+	void invalidate_item_cache();
+
+	// Selection and scrolling
+	bool multiple() const;
+	void multiple(bool enable);
+	int get_selected_item() const;
+	std::vector<int> get_selected_items() const;
+	int selection_count() const;
+	void set_selection_state(bool selected, int index);
+	void clear_selection();
+	int get_top_index() const;
+	void ensure_visible(int index);
+
+	// Image lists. The handles are owned by the caller, may be shared by any
+	// number of ListViews and slots, and are never destroyed by the framework.
+	void set_large_image_list(HIMAGELIST imageList);
+	void set_small_image_list(HIMAGELIST imageList);
+	void set_state_image_list(HIMAGELIST imageList);
+	HIMAGELIST get_large_image_list() const;
+	HIMAGELIST get_small_image_list() const;
+	HIMAGELIST get_state_image_list() const;
+
+	// Extended styles
+	void extended_view_style(DWORD styles);
+	DWORD extended_view_style() const;
+	
+	// full row select
+	bool full_row_select() const;
+	void full_row_select(bool enable);
+
+	// Notifications. Each handler receives the usual EventData; for
+	// onChanging, call ev.returnValue(TRUE) to veto the change.
+	void onClick(CEventHandler handler);
+	void onDblclick(CEventHandler handler);
+	void onRightClick(CEventHandler handler);
+	void onRightDblclick(CEventHandler handler);
+	void onActivated(CEventHandler handler);
+	void onChanged(CEventHandler handler);
+	void onChanging(CEventHandler handler);
+	void onDragStart(CEventHandler handler);
+	void onRightDragStart(CEventHandler handler);
+	void onKeyDown(CEventHandler handler);
+	void onColumnClick(CEventHandler handler);
+	void onColumnDropdown(CEventHandler handler);
+private:
+	ItemProvider itemProvider;
+	FindHandler findHandler;
+	// One stable string per requested cell. ListView may keep the pointer it
+	// got from LVN_GETDISPINFO until it paints, so the text must not be reused
+	// for another cell.
+	std::unordered_map<unsigned long long, std::wstring> cellCache;
+	CEventHandler onClickHandler;
+	CEventHandler onDblclickHandler;
+	CEventHandler onRightClickHandler;
+	CEventHandler onRightDblclickHandler;
+	CEventHandler onActivatedHandler;
+	CEventHandler onChangedHandler;
+	CEventHandler onChangingHandler;
+	CEventHandler onDragStartHandler;
+	CEventHandler onRightDragStartHandler;
+	CEventHandler onKeyDownHandler;
+	CEventHandler onColumnClickHandler;
+	CEventHandler onColumnDropdownHandler;
+
+	void register_notification(msg_t code, CEventHandler* handler);
+	void handleGetDispInfo(EventData& ev);
+	void handleFindItem(EventData& ev);
+};
+
+class SimpleListView : public ListView {
+public:
+	struct Column {
+		std::wstring text;
+		int width;
+		int format = LVCFMT_LEFT;
+	};
+
+	// cells holds one string per report column; image is an index into the
+	// image list used by the current view (-1 means no image).
+	struct Row {
+		std::vector<std::wstring> cells;
+		int image = -1;
+	};
+
+	SimpleListView(HWND parent, int width, int height, int x = 0, int y = 0, LONG style = STYLE_REPORT)
+		: ListView(parent, width, height, x, y, style) {
+		install_default_handlers();
+	}
+	SimpleListView() : ListView() {
+		install_default_handlers();
+	}
+	SimpleListView(SimpleListView&& other) noexcept :
+		w32oop_ui_window_move_ctor_super(ListView, other),
+		w32oop_ui_window_move_ctor_object(model, other),
+		w32oop_ui_window_move_ctor_object(columns, other) {
+	}
+	SimpleListView& operator=(SimpleListView&& other) noexcept {
+		w32oop_ui_window_move_assignment_start(other);
+		w32oop_ui_window_move_super(ListView, other);
+		w32oop_ui_window_move_object(model, other);
+		w32oop_ui_window_move_object(columns, other);
+		w32oop_ui_window_move_assignment_end();
+	}
+	~SimpleListView() override {}
+
+	// Columns. Can be called before or after create(); repeated calls replace
+	// the previous columns.
+	void set_columns(std::initializer_list<Column> newColumns) {
+		set_columns(std::vector<Column>(newColumns));
+	}
+	void set_columns(const std::vector<Column>& columns);
+
+	// Rows
+	void set_rows(std::vector<Row> rows); // replace everything
+	void add_row(Row row) { insert_row(row_count(), std::move(row)); }
+	void insert_row(int index, Row row); // index is clamped to [0, row_count()]
+	void set_row(int index, Row row);
+	void remove_row(int index);
+	void clear_rows();
+
+	// Reading
+	int row_count() const {
+		return static_cast<int>(model->rows.size());
+	}
+	Row get_row(int index) const;                                    // empty Row when out of range
+	const std::vector<Row>& rows() const { return model->rows; }     // valid until the next change
+	std::wstring get_cell(int index, int column) const;              // empty string when out of range
+
+protected:
+	void onCreated() override;
+
+private:
+	struct Model {
+		std::vector<Row> rows;
+	};
+	std::shared_ptr<Model> model = std::make_shared<Model>();
+	std::vector<Column> columns;
+
+	void install_default_handlers();
+	void apply_columns();
+	void sync_item_count(bool keepScroll);
 };
 
 #pragma endregion
