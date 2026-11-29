@@ -1,5 +1,6 @@
 ﻿#include "FoundationLib.hpp"
 #include <cwctype>
+#include <windowsx.h>
 using namespace std;
 using namespace w32oop;
 std::atomic<unsigned long long> w32oop::ui::BaseSystemWindow::ctlid_generator{0x100};
@@ -600,6 +601,71 @@ void w32oop::ui::foundation::ListView::onColumnDropdown(CEventHandler handler) {
 	onColumnDropdownHandler = std::move(handler);
 }
 
+void w32oop::ui::foundation::ListView::onContextMenu(ContextMenuHandler handler) {
+	onContextMenuHandler = std::move(handler);
+}
+
+w32oop::ui::foundation::ListView::ContextMenuInfo
+w32oop::ui::foundation::ListView::makeContextMenuInfo(POINT physicalClientPos, bool keyboard, int itemOverride) const {
+	ContextMenuInfo info{};
+	info.keyboard = keyboard;
+	info.realPos = physicalClientPos;
+	if (keyboard) {
+		info.item = itemOverride;
+		if (info.item >= 0) info.subItem = 0;
+	}
+	else {
+		LVHITTESTINFO hit{};
+		hit.pt = physicalClientPos;
+		ListView_SubItemHitTest(hwnd, &hit);
+		info.item = hit.iItem;
+		info.subItem = hit.iSubItem;
+		info.hitFlags = hit.flags;
+	}
+	POINT screenPos = physicalClientPos;
+	ClientToScreen(hwnd, &screenPos);
+	info.clientPos = unscale_point(physicalClientPos);
+	info.screenPos = unscale_point(screenPos);
+	return info;
+}
+
+void w32oop::ui::foundation::ListView::handleContextMenuNotification(EventData& ev) {
+	if (!onContextMenuHandler || !ev.lParam) return;
+	// ptAction is in client coordinates. iItem is not reliable outside the
+	// first report column, so always hit-test the point.
+	auto* activate = reinterpret_cast<NMITEMACTIVATE*>(ev.lParam);
+	onContextMenuHandler(makeContextMenuInfo(activate->ptAction, false, -1));
+}
+
+void w32oop::ui::foundation::ListView::handleContextMenuMessage(EventData& ev) {
+	if (!onContextMenuHandler) return;
+	const int x = GET_X_LPARAM(ev.lParam);
+	const int y = GET_Y_LPARAM(ev.lParam);
+	// The mouse path arrives through NM_RCLICK first; also handling the mouse
+	// WM_CONTEXTMENU would open the menu a second time. Only the keyboard
+	// request, which uses (-1, -1), is handled here.
+	if (x != -1 || y != -1) return;
+
+	int item = ListView_GetNextItem(hwnd, -1, LVNI_FOCUSED);
+	if (item < 0) item = ListView_GetNextItem(hwnd, -1, LVNI_SELECTED);
+
+	POINT clientPos{};
+	RECT rc{};
+	if (item >= 0 && ListView_GetItemRect(hwnd, item, &rc, LVIR_BOUNDS)) {
+		clientPos.x = (rc.left + rc.right) / 2;
+		clientPos.y = (rc.top + rc.bottom) / 2;
+	}
+	else {
+		item = -1;
+		GetClientRect(hwnd, &rc);
+		clientPos.x = (rc.left + rc.right) / 2;
+		clientPos.y = (rc.top + rc.bottom) / 2;
+	}
+
+	ev.preventDefault();
+	onContextMenuHandler(makeContextMenuInfo(clientPos, true, item));
+}
+
 void w32oop::ui::foundation::ListView::register_notification(msg_t code, CEventHandler* handler) {
 	addEventListener(code + WINDOW_NOTIFICATION_CODES, [this, handler](EventData& ev) {
 		if (ev.hwnd != hwnd || !ev.is_notification() || !handler || !*handler) return;
@@ -654,6 +720,10 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	// These two carry data requests, not user-facing events.
 	WINDOW_add_notification_handler(LVN_GETDISPINFO, handleGetDispInfo);
 	WINDOW_add_notification_handler(LVN_ODFINDITEM, handleFindItem);
+	// High-level context menu: the mouse path comes from NM_RCLICK, the
+	// keyboard path (Shift+F10 / VK_APPS) from WM_CONTEXTMENU.
+	WINDOW_add_handler(WM_CONTEXTMENU, handleContextMenuMessage);
+	WINDOW_add_notification_handler(NM_RCLICK, handleContextMenuNotification);
 	// User-facing notifications.
 	register_notification(NM_CLICK, &onClickHandler);
 	register_notification(NM_DBLCLK, &onDblclickHandler);

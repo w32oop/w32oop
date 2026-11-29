@@ -690,6 +690,7 @@ public:
 		w32oop_ui_window_move_ctor_object(onClickHandler, other),
 		w32oop_ui_window_move_ctor_object(onDblclickHandler, other),
 		w32oop_ui_window_move_ctor_object(onRightClickHandler, other),
+		w32oop_ui_window_move_ctor_object(onContextMenuHandler, other),
 		w32oop_ui_window_move_ctor_object(onRightDblclickHandler, other),
 		w32oop_ui_window_move_ctor_object(onActivatedHandler, other),
 		w32oop_ui_window_move_ctor_object(onChangedHandler, other),
@@ -709,6 +710,7 @@ public:
 		w32oop_ui_window_move_object(onClickHandler, other);
 		w32oop_ui_window_move_object(onDblclickHandler, other);
 		w32oop_ui_window_move_object(onRightClickHandler, other);
+		w32oop_ui_window_move_object(onContextMenuHandler, other);
 		w32oop_ui_window_move_object(onRightDblclickHandler, other);
 		w32oop_ui_window_move_object(onActivatedHandler, other);
 		w32oop_ui_window_move_object(onChangedHandler, other);
@@ -786,6 +788,23 @@ public:
 	void onDblclick(CEventHandler handler);
 	void onRightClick(CEventHandler handler);
 	void onRightDblclick(CEventHandler handler);
+	// High-level context menu event. The control resolves the mouse and
+	// keyboard paths, hit-testing and DPI. clientPos and screenPos are
+	// logical coordinates; screenPos is ready for Menu::pop(), clientPos is
+	// in the ListView client area. realPos is the untouched Win32
+	// client-area point in device pixels, for callers that need the real
+	// position (for example to hand it to TrackPopupMenu).
+	struct ContextMenuInfo {
+		POINT clientPos{};
+		POINT screenPos{};
+		POINT realPos{};
+		int item = -1;
+		int subItem = -1;
+		UINT hitFlags = 0;
+		bool keyboard = false;
+	};
+	using ContextMenuHandler = std::function<void(const ContextMenuInfo&)>;
+	void onContextMenu(ContextMenuHandler handler);
 	void onActivated(CEventHandler handler);
 	void onChanged(CEventHandler handler);
 	void onChanging(CEventHandler handler);
@@ -813,10 +832,17 @@ private:
 	CEventHandler onKeyDownHandler;
 	CEventHandler onColumnClickHandler;
 	CEventHandler onColumnDropdownHandler;
-
+	ContextMenuHandler onContextMenuHandler;
+	
 	void register_notification(msg_t code, CEventHandler* handler);
 	void handleGetDispInfo(EventData& ev);
 	void handleFindItem(EventData& ev);
+	void handleContextMenuMessage(EventData& ev);
+	void handleContextMenuNotification(EventData& ev);
+	// physicalClientPos is the raw Win32 client-area point: it is used for
+	// hit-testing and kept verbatim in realPos, while the returned info
+	// also carries logical coordinates.
+	ContextMenuInfo makeContextMenuInfo(POINT physicalClientPos, bool keyboard, int itemOverride) const;
 };
 
 class SimpleListView : public ListView {

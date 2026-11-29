@@ -12,6 +12,7 @@
 #include "SimpleListViewExample.hpp"
 #include "TrackBarExample.hpp"
 #include "StatusBarExample.hpp"
+#include "AboutView.hpp"
 #pragma endregion
 
 
@@ -52,6 +53,7 @@ static const std::vector<MyExample> Examples{
 		return nullptr;
 	}),
 	MyExample(L"---", [](HWND) { return nullptr; }),
+	MyExample(L"About", [](HWND parent) { return std::make_shared<AboutView>(parent); }),
 	MyExample(L"Quit", [](HWND hwnd) {
 		if (IDOK == MessageBoxW(hwnd, L"Are you sure?", L"Quit", MB_ICONQUESTION | MB_OKCANCEL))
 			PostMessageW(hwnd, WM_CLOSE, 0, 0);

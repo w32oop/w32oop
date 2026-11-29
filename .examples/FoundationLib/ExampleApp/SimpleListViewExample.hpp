@@ -104,6 +104,9 @@ protected:
 		list.onChanged([this](EventData&) {
 			updateInfo(L"Selection changed.");
 		});
+		list.onContextMenu([this](const ListView::ContextMenuInfo& info) {
+			showRowMenu(info);
+		});
 
 		// Fill the space above the fixed rows. A MATCH_CONSTRAINT axis needs
 		// both anchors, otherwise it resolves to the intrinsic size.
@@ -205,6 +208,48 @@ protected:
 			list.full_row_select(!list.full_row_select());
 			updateInfo(list.full_row_select() ? L"Full row select enabled." : L"Full row select disabled.");
 		});
+	}
+
+	// Right-click menu. screenPos is already logical screen coordinates, so it
+	// goes straight into Menu::pop(); item is the row under the cursor, or -1
+	// on empty space.
+	void showRowMenu(const ListView::ContextMenuInfo& info) {
+		const int item = info.item;
+		const bool hasRow = item >= 0;
+		updateInfo(hasRow
+			? L"Right-click row " + std::to_wstring(item) + L"."
+			: L"Right-click outside a row.");
+
+		Menu menu(std::vector<MenuItem>{
+			MenuItem(L"Insert row above", 1, [this, item] {
+				list.insert_row(item, makeRow(item));
+				list.ensure_visible(item);
+				updateInfo(L"Row inserted at " + std::to_wstring(item) + L".");
+			}),
+			MenuItem(L"Insert row below", 2, [this, item] {
+				const int index = item + 1;
+				list.insert_row(index, makeRow(index));
+				list.ensure_visible(index);
+				updateInfo(L"Row inserted at " + std::to_wstring(index) + L".");
+			}),
+			MenuItem::separator(),
+			MenuItem(L"Remove row", 3, [this, item] {
+				list.remove_row(item);
+				updateInfo(L"Row " + std::to_wstring(item) + L" removed.");
+			}),
+			MenuItem(L"Clear all rows", 4, [this] {
+				list.clear_rows();
+				updateInfo(L"All rows cleared.");
+			}),
+		});
+
+		auto& items = menu.get_children();
+		items[0].enable(hasRow);
+		items[1].enable(hasRow);
+		items[3].enable(hasRow);
+		items[4].enable(list.row_count() > 0);
+
+		menu.pop(info.screenPos, &list);
 	}
 
 	void createInfo() {

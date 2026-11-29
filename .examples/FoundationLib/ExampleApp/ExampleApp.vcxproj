@@ -228,10 +228,12 @@
     <ClInclude Include="..\..\..\Utility\StringUtil\encodings.hpp" />
     <ClInclude Include="..\..\..\Utility\StringUtil\operations.hpp" />
     <ClInclude Include="..\..\..\w32use.hpp" />
+    <ClInclude Include="AboutView.hpp" />
     <ClInclude Include="ButtonExample.hpp" />
     <ClInclude Include="EditExample.hpp" />
     <ClInclude Include="examples_registry.hpp" />
     <ClInclude Include="ListViewExample.hpp" />
+    <ClInclude Include="resource.h" />
     <ClInclude Include="SimpleListViewExample.hpp" />
     <ClInclude Include="TableViewExample.hpp" />
     <ClInclude Include="StaticExample.hpp" />
@@ -240,6 +242,9 @@
     <ClInclude Include="ListBoxExample.hpp" />
     <ClInclude Include="TrackBarExample.hpp" />
     <ClInclude Include="StatusBarExample.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ExampleApp.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
