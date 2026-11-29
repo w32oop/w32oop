@@ -609,7 +609,6 @@ w32oop::ui::foundation::ListView::ContextMenuInfo
 w32oop::ui::foundation::ListView::makeContextMenuInfo(POINT physicalClientPos, bool keyboard, int itemOverride) const {
 	ContextMenuInfo info{};
 	info.keyboard = keyboard;
-	info.realPos = physicalClientPos;
 	if (keyboard) {
 		info.item = itemOverride;
 		if (info.item >= 0) info.subItem = 0;
@@ -617,7 +616,7 @@ w32oop::ui::foundation::ListView::makeContextMenuInfo(POINT physicalClientPos, b
 	else {
 		LVHITTESTINFO hit{};
 		hit.pt = physicalClientPos;
-		ListView_SubItemHitTest(hwnd, &hit);
+		send((0x1000 + 57), 0, (LPARAM)(LPLVHITTESTINFO)(&hit));
 		info.item = hit.iItem;
 		info.subItem = hit.iSubItem;
 		info.hitFlags = hit.flags;
@@ -626,6 +625,7 @@ w32oop::ui::foundation::ListView::makeContextMenuInfo(POINT physicalClientPos, b
 	ClientToScreen(hwnd, &screenPos);
 	info.clientPos = unscale_point(physicalClientPos);
 	info.screenPos = unscale_point(screenPos);
+	info.realPos = screenPos;
 	return info;
 }
 
