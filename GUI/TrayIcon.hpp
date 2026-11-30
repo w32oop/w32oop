@@ -35,10 +35,10 @@ namespace w32oop::ui {
 		bool _added = false;
 		void _update() {
 			if (_added) {
-				Shell_NotifyIcon(NIM_ADD, &nid); // 添加托盘图标
+				Shell_NotifyIconW(NIM_ADD, &nid); // 添加托盘图标
 			}
 			else {
-				Shell_NotifyIcon(NIM_DELETE, &nid); // 删除托盘图标
+				Shell_NotifyIconW(NIM_DELETE, &nid); // 删除托盘图标
 			}
 		}
 
@@ -67,11 +67,11 @@ namespace w32oop::ui {
 		}
 		virtual void setIcon(HICON icon) {
 			nid.hIcon = icon;
-			Shell_NotifyIcon(NIM_MODIFY, &nid); // 修改托盘图标
+			Shell_NotifyIconW(NIM_MODIFY, &nid); // 修改托盘图标
 		}
 		virtual void setTooltip(const std::wstring& tooltip) {
 			wcscpy_s(nid.szTip, tooltip.c_str());
-			Shell_NotifyIcon(NIM_MODIFY, &nid); // 修改托盘提示文本
+			Shell_NotifyIconW(NIM_MODIFY, &nid); // 修改托盘提示文本
 		}
 		Window& getWindow() {
 			return win;
@@ -99,7 +99,7 @@ namespace w32oop::ui {
 		}
 		virtual void setMenu(Menu* menu) {
 			pMenu = menu; // 设置菜单指针
-			Shell_NotifyIcon(NIM_MODIFY, &nid); // 更新托盘图标
+			Shell_NotifyIconW(NIM_MODIFY, &nid); // 更新托盘图标
 		}
 	protected:
 		std::function<void(EventData&)> onClickHandler = nullptr; // 点击事件处理器

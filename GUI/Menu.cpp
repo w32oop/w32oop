@@ -33,8 +33,8 @@ bool w32oop::ui::Menu::_build_itermenu(HMENU hMenu, const MenuItem& item, w32Men
 
 	// 构造菜单内容
 	if (item.icon() && item.is_string()) {
-		MENUITEMINFO mii{};
-		mii.cbSize = sizeof(MENUITEMINFO);
+		MENUITEMINFOW mii{};
+		mii.cbSize = sizeof(MENUITEMINFOW);
 		mii.fMask = MIIM_BITMAP | MIIM_STRING | MIIM_ID;
 		mii.dwTypeData = const_cast<PWSTR>(item.text().c_str());
 		mii.wID = item.id();

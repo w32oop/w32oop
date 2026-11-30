@@ -35,7 +35,7 @@ static const std::vector<MyExample> Examples{
 		std::vector<std::shared_ptr<Window>> ws;
 		size_t s = 0;
 		for (size_t i = 0; i < 1000; ++i) try {
-			auto w = std::make_shared<EditExample>(hwnd);
+			auto w = std::make_shared<SimpleListViewExample>(hwnd);
 			w->create();
 			w->show();
 			ws.push_back(w);

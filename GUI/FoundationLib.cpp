@@ -1,6 +1,6 @@
 ﻿#include "FoundationLib.hpp"
+#include "../Utility/StringUtil/converts.hpp"
 #include <cwctype>
-#include <windowsx.h>
 using namespace std;
 using namespace w32oop;
 std::atomic<unsigned long long> w32oop::ui::BaseSystemWindow::ctlid_generator{0x100};
@@ -63,6 +63,18 @@ wstring w32oop::ui::foundation::StatusBar::get_text(int part) const {
 	auto buffer = std::make_unique<WCHAR[]>(static_cast<size_t>(len) + 1);
 	send(SB_GETTEXTW, part, (LPARAM)buffer.get());
 	return buffer.get();
+}
+
+void w32oop::ui::foundation::StatusBar::set_text(int index, const std::wstring& t) {
+	// status bar does not follow our request, when we use SendMessageW, it always
+	// interpret according to project configuration, ignoring our request, causing
+	// broken data so we need to manually hack it
+#ifdef UNICODE
+	send(SB_SETTEXT, (index), (LPARAM)t.c_str());
+#else
+	std::string converted = w32oop::util::str::converts::wstr_str(t);
+	::SendMessageA(hwnd, SB_SETTEXT, (index), (LPARAM)converted.c_str());
+#endif // UNICODE
 }
 
 HWND w32oop::ui::foundation::InputDialog::new_window() {
@@ -128,7 +140,7 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 	reject.onClick([this](EventData&) { rejected = true; close(); });
 
 	auto onOk = [this](HotKeyProcData& ev) {
-		if (ES_MULTILINE & GetWindowLongPtr(editBox, GWL_STYLE)) return;
+		if (ES_MULTILINE & GetWindowLongPtrW(editBox, GWL_STYLE)) return;
 		ev.preventDefault();
 		rejected = false;
 		close();
@@ -298,7 +310,7 @@ void w32oop::ui::foundation::InputDialog::onSetCursor(EventData& ev) {
 		if (hittest_closeButton(x, y, w, h)) {
 			ev.returnValue(TRUE);
 			static HCURSOR hHand = NULL;
-			if (!hHand) hHand = LoadCursorW(NULL, IDC_HAND);
+			if (!hHand) hHand = LoadCursor(NULL, IDC_HAND);
 			SetCursor(hHand);
 		}
 	}
@@ -740,7 +752,7 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 }
 
 void w32oop::ui::foundation::SimpleListView::install_default_handlers() {
-	auto data = model;
+	const auto& data = model;
 	onGetItem([data](int row, int column) {
 		ListView::Item item;
 		if (row < 0 || static_cast<std::size_t>(row) >= data->rows.size()) return item;

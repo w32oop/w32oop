@@ -90,6 +90,6 @@ void w32oop::ui::TrayIcon::showNotification(
 	wcscpy_s(nid.szInfoTitle, title.c_str());
 	nid.dwInfoFlags = uFlags;
 	nid.uTimeout = uTimeout;
-	Shell_NotifyIcon(NIM_MODIFY, &nid); // 修改托盘图标以显示通知
+	Shell_NotifyIconW(NIM_MODIFY, &nid); // 修改托盘图标以显示通知
 	nid.uFlags &= ~NIF_INFO; // 清除通知标志以避免重复显示
 }

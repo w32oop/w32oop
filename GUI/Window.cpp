@@ -137,11 +137,6 @@ void Window::set_default_font(Font font) {
 
 void Window::set_default_font(wstring font_name) {
 	SRWLockGuard gg(&default_font_lock, SRWLockGuard::Exclusive);
-	// GDI的负高度字体不会按DC的DPI自动缩放（-14 在任何DPI下都是14px），
-	// 必须手动按缩放系数换算：96 DPI 下 -14 → 14px，200% 下 -28 → 28px。
-	// 注：GDI 在非96整数倍的DPI（如120/144）下会被系统强制禁用ClearType，
-	// 文本退化为灰度抗锯齿（看起来发虚/颗粒），这是GDI的固有限制；
-	// 用 CLEARTYPE_QUALITY 以在支持时（96/192/288 DPI）获得ClearType渲染。
 	float factor = 1.0f;
 	if (!get_global_option(GlobalOptions::Option_DisableFrameworkDpiVirtualization)) {
 		factor = w32oop::ui::internal::system_dpi_scale_factor();
@@ -549,59 +544,59 @@ void Window::text(const std::wstring& text) {
 
 HFONT Window::font() const {
 	validate_hwnd();
-	return reinterpret_cast<HFONT>(SendMessage(hwnd, WM_GETFONT, 0, 0));
+	return reinterpret_cast<HFONT>(SendMessageW(hwnd, WM_GETFONT, 0, 0));
 }
 
 void Window::font(HFONT font) {
 	validate_hwnd();
-	SendMessage(hwnd, WM_SETFONT, (WPARAM)font, TRUE);
+	SendMessageW(hwnd, WM_SETFONT, (WPARAM)font, TRUE);
 }
 
 void Window::update_font() {
 	validate_hwnd();
 	validate_thread();
 	get_font_object().scale_factor(get_dpi_scale_factor());
-	SendMessage(hwnd, WM_SETFONT, (WPARAM)get_render_font(), TRUE);
+	SendMessageW(hwnd, WM_SETFONT, (WPARAM)get_render_font(), TRUE);
 }
 
 LONG_PTR Window::get_style() const {
 	validate_hwnd();
-	return GetWindowLongPtr(hwnd, GWL_STYLE);
+	return GetWindowLongPtrW(hwnd, GWL_STYLE);
 }
 
 LONG_PTR Window::get_extended_style() const {
 	validate_hwnd();
-	return GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+	return GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 }
 
 void Window::add_style(LONG_PTR style) {
 	validate_hwnd();
-	SetWindowLongPtr(hwnd, GWL_STYLE, get_style() | style);
+	SetWindowLongPtrW(hwnd, GWL_STYLE, get_style() | style);
 }
 
 void Window::remove_style(LONG_PTR style) {
 	validate_hwnd();
-	SetWindowLongPtr(hwnd, GWL_STYLE, get_style() & ~style);
+	SetWindowLongPtrW(hwnd, GWL_STYLE, get_style() & ~style);
 }
 
 void Window::add_style_ex(LONG_PTR styleEx) {
 	validate_hwnd();
-	SetWindowLongPtr(hwnd, GWL_EXSTYLE, get_extended_style() | styleEx);
+	SetWindowLongPtrW(hwnd, GWL_EXSTYLE, get_extended_style() | styleEx);
 }
 
 void Window::remove_style_ex(LONG_PTR styleEx) {
 	validate_hwnd();
-	SetWindowLongPtr(hwnd, GWL_EXSTYLE, get_extended_style() & ~styleEx);
+	SetWindowLongPtrW(hwnd, GWL_EXSTYLE, get_extended_style() & ~styleEx);
 }
 
 void Window::override_style(LONG_PTR style) {
 	validate_hwnd();
-	SetWindowLongPtr(hwnd, GWL_STYLE, style);
+	SetWindowLongPtrW(hwnd, GWL_STYLE, style);
 }
 
 void Window::override_style_ex(LONG_PTR styleEx) {
 	validate_hwnd();
-	SetWindowLongPtr(hwnd, GWL_EXSTYLE, styleEx);
+	SetWindowLongPtrW(hwnd, GWL_EXSTYLE, styleEx);
 }
 
 void Window::destroy() {
@@ -625,12 +620,12 @@ void Window::setLayoutManager(LayoutManager* lpLayoutManager) {
 
 LRESULT Window::send(UINT msg, WPARAM wParam, LPARAM lParam) const {
 	validate_hwnd();
-	return SendMessage(hwnd, msg, wParam, lParam);
+	return SendMessageW(hwnd, msg, wParam, lParam);
 }
 
 BOOL Window::post(UINT msg, WPARAM wParam, LPARAM lParam) const {
 	validate_hwnd();
-	return PostMessage(hwnd, msg, wParam, lParam);
+	return PostMessageW(hwnd, msg, wParam, lParam);
 }
 
 LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -751,6 +746,10 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 			catch (...) {}
 		}
 		break;
+
+	case WM_SIZE:
+		if (_MyLayoutManager) _MyLayoutManager->doLayout();
+		break;
 		
 	case WM_DPICHANGED_BEFOREPARENT:
 		{
@@ -767,7 +766,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 
 	case WM_NCACTIVATE:
 		if (wParam) break; // wParam is truthy: activated
-		[[fallthrough]];
+		[[fallthrough]]; // deactivated
 	case WM_IME_ENDCOMPOSITION:
 		invokeLater([](Window* w, EventData&) { w->_is_compositioning = false; });
 		if (has_managed_parent()) parent()._MyInternalWndProc(msg, wParam, lParam); // forward to parent
@@ -1050,10 +1049,6 @@ void Window::onCreated() {}
 void Window::onDestroy() {}
 
 void Window::m_onCreated() {
-	addEventListener(WM_SIZE, [this](EventData& ev) {
-		if (ev.hwnd != hwnd) return;
-		if (_MyLayoutManager) _MyLayoutManager->doLayout();
-	});
 	// 这个由于需要修改返回值不能塞到InternalWndProc
 	addEventListener(WM_DPICHANGED, [this](EventData& ev) {
 		if (!is_framework_dpi_virtualization_allowed()) return;

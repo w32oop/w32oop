@@ -196,13 +196,11 @@ public:
 	Edit(Edit&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
 		w32oop_ui_window_move_ctor_object(onChangeHandler, other)
 	{
-		w32oop_ui_window_move_value(is_readonly, other);
 	}
 	Edit& operator=(Edit&& other) noexcept {
 		w32oop_ui_window_move_assignment_start(other);
 		w32oop_ui_window_move_super(BaseSystemWindow, other);
 		w32oop_ui_window_move_object(onChangeHandler, other);
-		w32oop_ui_window_move_value(is_readonly, other);
 		w32oop_ui_window_move_assignment_end();
 	}
 	~Edit() override {}
@@ -211,7 +209,7 @@ public:
 	}
 	void undo() {
 		validate_hwnd();
-		Edit_Undo(hwnd);
+		send(EM_UNDO);
 	}
 	void redo() {
 		undo(); // win32控件的迷惑设计。。。参考：https://learn.microsoft.com/zh-cn/windows/win32/controls/em-undo
@@ -219,50 +217,43 @@ public:
 	void max_length(int length) {
 		validate_hwnd();
 		if (length < 0) throw std::invalid_argument("Length must be greater than 0");
-		Edit_LimitText(hwnd, length);
+		((void)send(EM_LIMITTEXT, (WPARAM)(length)));
 	}
-	TCHAR password_char() {
+	WCHAR password_char() {
 		validate_hwnd();
-		return Edit_GetPasswordChar(hwnd);
+		return ((WCHAR)(DWORD)send(EM_GETPASSWORDCHAR));
 	}
-	void password_char(TCHAR ch) {
+	void password_char(WCHAR ch) {
 		validate_hwnd();
-		Edit_SetPasswordChar(hwnd, ch);
+		((void)send(EM_SETPASSWORDCHAR, (WPARAM)(UINT)(ch)));
 	}
 	std::size_t line_count() {
 		validate_hwnd();
-		return Edit_GetLineCount(hwnd);
+		return (std::size_t)send(EM_GETLINECOUNT);
 	}
 	std::wstring get_line(int line) {
 		validate_hwnd();
 		if (line < 0) return {};
-		LRESULT lineStart = ::SendMessageW(hwnd, EM_LINEINDEX, (WPARAM)line, 0);
+		LRESULT lineStart = send(EM_LINEINDEX, (WPARAM)line);
 		if (lineStart < 0) return {};
-		LRESULT lineLength = ::SendMessageW(hwnd, EM_LINELENGTH, (WPARAM)lineStart, 0);
+		LRESULT lineLength = send(EM_LINELENGTH, (WPARAM)lineStart);
 		if (lineLength <= 0) return {};
 		const size_t capacity = static_cast<size_t>(lineLength);
 		std::wstring buffer(capacity + 1, L'\0');
 		*reinterpret_cast<WORD*>(buffer.data()) = static_cast<WORD>(capacity);
-		LRESULT copied = ::SendMessageW(hwnd, EM_GETLINE, (WPARAM)line, (LPARAM)buffer.data());
+		LRESULT copied = send(EM_GETLINE, (WPARAM)line, (LPARAM)buffer.data());
 		if (copied <= 0) return {};
 		buffer.resize(static_cast<size_t>(copied));
 		return buffer;
 	}
-	bool readonly() {
-		validate_hwnd();
-		return is_readonly;
-	}
 	void readonly(bool readonly) {
 		validate_hwnd();
-		Edit_SetReadOnly(hwnd, readonly);
-		is_readonly = readonly;
+		((BOOL)(DWORD)send(EM_SETREADONLY, (WPARAM)(BOOL)(readonly)));
 	}
 protected:
 	const std::wstring get_class_name() const override {
 		return L"Edit";
 	}
-private:
-	bool is_readonly = false;
 private:
 	CEventHandler onChangeHandler;
 	void onEditChanged(EventData& data) {
@@ -446,47 +437,47 @@ public:
 		}
 	}
 	int getCount() const {
-		return ListBox_GetCount(hwnd);
+		return ((int)(DWORD)send(LB_GETCOUNT));
 	}
 	void resetContent() {
-		ListBox_ResetContent(hwnd);
+		send(LB_RESETCONTENT);
 	}
 	int getCurrentSelection() const {
-		int value = ListBox_GetCurSel(hwnd);
+		int value = ((int)(DWORD)send(LB_GETCURSEL));
 		return value;
 	}
 	void setCurrentSelection(int index) {
 		lastSelection = index;
-		ListBox_SetCurSel(hwnd, index);
+		((int)(DWORD)send(LB_SETCURSEL, (WPARAM)(int)(index), 0L));
 	}
 	void clearSelection() {
 		lastSelection = -1;
 		// LB_SETCURSEL only moves the focus in a multiple-selection list box,
 		// so the selection has to be cleared with LB_SETSEL(-1) there.
-		if (multiple()) ListBox_SetSel(hwnd, FALSE, -1);
-		else ListBox_SetCurSel(hwnd, -1);
+		if (multiple()) ((int)(DWORD)send(LB_SETSEL, (WPARAM)(BOOL)(0), (LPARAM)(-1)));
+		else ((int)(DWORD)send(LB_SETCURSEL, (WPARAM)(int)(-1), 0L));
 	}
 	int addItem(const std::wstring& itemText) {
-		return ListBox_AddString(hwnd, itemText.c_str());
+		return ((int)(DWORD)send(LB_ADDSTRING, 0L, (LPARAM)(LPCTSTR)(itemText.c_str())));
 	}
 	int deleteItem(int index) {
-		return ListBox_DeleteString(hwnd, index);
+		return ((int)(DWORD)send(LB_DELETESTRING, (WPARAM)(int)(index), 0L));
 	}
 	int insertItem(int index, const std::wstring& itemText) {
-		return ListBox_InsertString(hwnd, index, itemText.c_str());
+		return ((int)(DWORD)send(LB_INSERTSTRING, (WPARAM)(int)(index), (LPARAM)(LPCTSTR)(itemText.c_str())));
 	}
 	LRESULT getItemData(int index) const {
-		return ListBox_GetItemData(hwnd, index);
+		return ((LRESULT)(ULONG_PTR)send(LB_GETITEMDATA, (WPARAM)(int)(index), 0L));
 	}
 	void setItemData(int index, LPARAM data) {
-		ListBox_SetItemData(hwnd, index, data);
+		((int)(DWORD)send(LB_SETITEMDATA, (WPARAM)(int)(index), (LPARAM)(data)));
 	}
 	std::wstring getItemText(int index) const {
 		validate_hwnd();
-		int len = ListBox_GetTextLen(hwnd, index);
+		int len = ((int)(DWORD)send(LB_GETTEXTLEN, (WPARAM)(int)(index), 0L));
 		if (len <= 0 || len > 1073741824) return {};
 		std::wstring buffer(static_cast<size_t>(len) + 1, L'\0');
-		int copied = ((int)(DWORD)::SendMessageW((hwnd), 0x0189, (WPARAM)(int)(index), (LPARAM)(LPCTSTR)(buffer.data())));
+		int copied = ((int)(DWORD)send(LB_GETTEXT, (WPARAM)(int)(index), (LPARAM)(LPCTSTR)(buffer.data())));
 		if (copied <= 0) return {};
 		buffer.resize(static_cast<size_t>(copied));
 		return buffer;
@@ -494,16 +485,16 @@ public:
 	void setItemText(const std::wstring& newText, int index) {
 		auto OldData = getItemData(index);
 		auto currentSelection = getCurrentSelection();
-		ListBox_DeleteString(hwnd, index);
-		ListBox_InsertString(hwnd, index, newText.c_str());
+		((int)(DWORD)send(LB_DELETESTRING, (WPARAM)(int)(index), 0L));
+		((int)(DWORD)send(LB_INSERTSTRING, (WPARAM)(int)(index), (LPARAM)(LPCTSTR)(newText.c_str())));
 		setItemData(index, OldData);
 		setCurrentSelection(currentSelection);
 	}
 	int getSelectionCount() const {
-		return ListBox_GetSelCount(hwnd);
+		return ((int)(DWORD)send(LB_GETSELCOUNT));
 	}
 	int getTopIndex() const {
-		return ListBox_GetTopIndex(hwnd);
+		return ((int)(DWORD)send(LB_GETTOPINDEX));
 	}
 	std::vector<int> getSelectedItems() const {
 		auto cnt = getSelectionCount();
@@ -511,14 +502,14 @@ public:
 		// The vector must be sized, not only reserved: ListBox_GetSelItems
 		// writes into the buffer and the size is what the caller iterates.
 		std::vector<int> value(static_cast<size_t>(cnt));
-		int copied = ListBox_GetSelItems(hwnd, cnt, value.data());
+		int copied = ((int)(DWORD)send(LB_GETSELITEMS, (WPARAM)(int)(cnt), (LPARAM)(int*)(value.data())));
 		if (copied <= 0) return {};
 		value.resize(static_cast<size_t>(copied));
 		return value;
 	}
 	// only use this for multiple box
 	void setSelectionState(bool selectionState,int index) {
-		ListBox_SetSel(hwnd, selectionState, index);
+		((int)(DWORD)send(LB_SETSEL, (WPARAM)(BOOL)(selectionState), (LPARAM)(index)));
 	}
 };
 
@@ -560,9 +551,7 @@ public:
 	void text(const std::wstring& t) override {
 		return set_text(SB_SIMPLEID, t);
 	}
-	void set_text(int index, const std::wstring& t) {
-		send(SB_SETTEXT, LOBYTE(index), (LPARAM)t.c_str());
-	}
+	void set_text(int index, const std::wstring& t);
 	void set_parts(int count, int* widths) {
 		if (count <= 0 || widths == nullptr) return;
 		logical_parts.assign(widths, widths + count);
@@ -1045,7 +1034,7 @@ protected:
 	}
 public:
 	template <InputDialog_ValueTypes value_type>
-	std::optional<value_type> getInput(std::wstring prompt = L"", std::optional<value_type> default_value = std::nullopt, bool modal = true) {
+	std::optional<value_type> getInput(std::wstring prompt = L"", std::optional<value_type> default_value = std::nullopt, bool modal = true, bool strictMode = false) {
 		// 设置UI元素显示提示和默认值
 		if (!isCreated) create();
 		if (!prompt.empty()) setPrompt(prompt);
@@ -1066,10 +1055,12 @@ public:
 
 		if (rejected) return std::nullopt;
 		if constexpr (std::same_as<value_type, std::wstring>) return getText();
-		else {
-			if (getText().starts_with(L"0x") || getText().starts_with(L"0X"))
-				return static_cast<value_type>(wcstoll(getText().c_str() + 2, NULL, 16));
-			return static_cast<value_type>(wcstoll(getText().c_str(), NULL, 10));
+		else try {
+			return static_cast<value_type>(std::stoll(getText(), nullptr, 0));
+		}
+		catch (...) {
+			if (strictMode) throw;
+			return std::nullopt;
 		}
 	}
 	std::wstring getPrompt() const { return prompt; }
@@ -1088,7 +1079,7 @@ public:
 		_usePassmode = mode;
 		return true;
 	}
-	void setPasswordChar(TCHAR c) { editBox.password_char(c); }
+	void setPasswordChar(WCHAR c) { editBox.password_char(c); }
 };
 
 

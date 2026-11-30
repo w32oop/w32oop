@@ -10,6 +10,14 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #endif
 #include "w32def.hpp"
 
+namespace w32oop::def {
+	class w32HandleObject : public w32RAIIObject {
+	public:
+		w32HandleObject() = default;
+		virtual ~w32HandleObject() = default;
+	};
+}
+
 namespace w32oop::core {
 	/// <summary>
 	///	The base RAII class, for all handle types
@@ -19,7 +27,7 @@ namespace w32oop::core {
 	/// <typeparam name="AllowNegativeOneAsValidHandle">If the specific type accepts (-1). For example, in file handle -1 is considered as invalid, but in process handle, -1 is a pseudo handle referring to the current process itself.</typeparam>
 	/// <typeparam name="HandleCloser">The function pointer to close the handle, "CloseHandle" for example. This function MUST NOT throw C++ exceptions</typeparam>
 	template <typename HandleType, bool AllowNegativeOneAsValidHandle, auto HandleCloser, typename invalid_exception_class>
-	class w32BaseHandle : public w32RAIIObject {
+	class w32BaseHandle : public w32HandleObject {
 		HandleType value;
 	public:
 		inline bool is_valid() const noexcept {

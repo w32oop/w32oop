@@ -94,7 +94,7 @@ target_include_directories(w32oop PUBLIC
 )
 
 if (MSVC)
-    target_compile_options(w32oop PRIVATE /W4 /permissive- /EHsc /utf-8 /Zc:__cplusplus /MP)
+    target_compile_options(w32oop PRIVATE /permissive- /EHsc /W4 /WX /Gy /Zc:wchar_t /Zc:inline /fp:precise /MP)
 endif ()
 
 target_link_libraries(w32oop PUBLIC
