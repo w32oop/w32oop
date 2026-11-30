@@ -9,6 +9,6 @@ namespace w32oop::internal {
 namespace w32oop::core {
     constexpr uint64_t version = w32oop::internal::MakeVersion(1, 0, 0);
     constexpr const char *version_string() noexcept {
-        return "w32oop::version_string 1.0.0-rc.1 (C++ Win32 Object-Oriented Programming Framework)";
+        return "w32oop 1.0.0-rc.1 (C++ Win32 Object-Oriented Programming Framework)";
     }
 }

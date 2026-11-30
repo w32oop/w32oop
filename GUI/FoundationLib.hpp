@@ -826,6 +826,7 @@ private:
 	void register_notification(msg_t code, CEventHandler* handler);
 	void handleGetDispInfo(EventData& ev);
 	void handleFindItem(EventData& ev);
+	void handleLvnKeydown(EventData& ev);
 	void handleContextMenuMessage(EventData& ev);
 	void handleContextMenuNotification(EventData& ev);
 	// physicalClientPos is the raw Win32 client-area point: it is used for

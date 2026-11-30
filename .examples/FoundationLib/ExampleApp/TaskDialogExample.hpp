@@ -22,8 +22,7 @@ protected:
 
 	void onCreated() override {
 		lblHint.set_parent(this);
-		lblHint.create(L"alert(), confirm() and prompt() are thin wrappers around the "
-			L"Win32 task dialog; dialog::TaskDialog is the full API.", 1, 1);
+		lblHint.create(L"Some useful quick functions", 1, 1);
 		layout.define(lblHint).width(460).height(40)
 			.constraintStart_toStartOf(nullptr)
 			.constraintTop_toTopOf(nullptr);

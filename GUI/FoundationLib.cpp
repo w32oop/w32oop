@@ -211,7 +211,6 @@ void w32oop::ui::foundation::InputDialog::paint(EventData& ev) {
 		// 恢复DC状态
 		SetBkMode(dc, oldBkMode);
 		SetTextColor(dc, oldColor);
-		SelectObject(dc, oldFont);
 
 		oldColor = SetTextColor(dc, RGB(0xFF, 0xFF, 0xFF));
 		oldBkMode = SetBkMode(dc, TRANSPARENT);
@@ -219,6 +218,7 @@ void w32oop::ui::foundation::InputDialog::paint(EventData& ev) {
 		DrawTextW(dc, L"x", -1, &textRect, DT_LEFT | DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		SetBkMode(dc, oldBkMode);
 		SetTextColor(dc, oldColor);
+		SelectObject(dc, oldFont);
 	}
 
 	EndPaint(hwnd, &ps);
@@ -724,6 +724,22 @@ void w32oop::ui::foundation::ListView::handleFindItem(EventData& ev) {
 	ev.returnValue(findHandler(text, info.iStart));
 }
 
+void w32oop::ui::foundation::ListView::handleLvnKeydown(EventData& ev) {
+	auto* key = reinterpret_cast<NMLVKEYDOWN*>(ev.lParam);
+
+	if (key->wVKey == 'A' && (GetKeyState(VK_CONTROL) & 0x8000) &&
+		!(GetKeyState(VK_SHIFT) & 0x8000) &&
+		!(GetKeyState(VK_MENU) & 0x8000) &&
+		!(GetKeyState(VK_LWIN) & 0x8000) &&
+		!(GetKeyState(VK_RWIN) & 0x8000)
+	) {
+		if (!multiple()) return;
+		{ LVITEMW _macro_lvi{}; _macro_lvi.stateMask = (0x0002); _macro_lvi.state = (0x0002);
+		send((0x1000 + 43), (WPARAM)(-1), (LPARAM)(LVITEMW*)&_macro_lvi); };
+		ev.preventDefault();
+	}
+}
+
 void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
 	if (!(GetWindowLongPtrW(hwnd, GWL_STYLE) & LVS_OWNERDATA)) {
@@ -732,6 +748,7 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	// These two carry data requests, not user-facing events.
 	WINDOW_add_notification_handler(LVN_GETDISPINFO, handleGetDispInfo);
 	WINDOW_add_notification_handler(LVN_ODFINDITEM, handleFindItem);
+	WINDOW_add_notification_handler(LVN_KEYDOWN, handleLvnKeydown);
 	// High-level context menu: the mouse path comes from NM_RCLICK, the
 	// keyboard path (Shift+F10 / VK_APPS) from WM_CONTEXTMENU.
 	WINDOW_add_handler(WM_CONTEXTMENU, handleContextMenuMessage);
