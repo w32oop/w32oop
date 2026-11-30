@@ -24,9 +24,9 @@ protected:
         edit.set_parent(this); // this is ugly, isn't it? we are also exploring a better API interface to express the parent-child relationship
         edit.create(L"Write something here...", 300, 200, 10, 10, Edit::STYLE | ES_MULTILINE | ES_WANTRETURN);
         save.set_parent(this);
-        save.create(L"Save", 100, 30, 10, 240);
+        save.create(L"Save && Copy", 150, 30, 10, 240);
         text.set_parent(this);
-        text.create(L"nothing to be saved", 300, 30, 120, 240);
+        text.create(L"nothing to be saved", 300, 30, 220, 240);
 
         edit.onChange([this](EventData&) {
             unsaved = true;
@@ -35,7 +35,13 @@ protected:
         save.onClick([this](EventData&) {
             // add your real save logic here
             unsaved = false;
-            text.text(L"Changes saved successfully");
+            try {
+                Clipboard::openSession(hwnd).setText(edit.text());
+                text.text(L"Changes saved successfully");
+            }
+            catch (std::exception& exc) {
+                text.text(w32oop::util::str::converts::str_wstr(exc.what()));
+            }
         });
 
         // Microsoft will send a WM_WINDOWPOSCHANGED so dont worry and there is no need to dispatch it manually
@@ -52,7 +58,7 @@ protected:
         const int width = rc.right - rc.left;
         const int height = rc.bottom - rc.top;
         constexpr int spacing = 10;
-        constexpr int buttonWidth = 100;
+        constexpr int buttonWidth = 150;
         constexpr int buttonHeight = 30;
         const int footerY = (std::max)(spacing, height - spacing - buttonHeight);
 

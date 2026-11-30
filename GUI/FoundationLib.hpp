@@ -807,16 +807,14 @@ public:
 	void onDblclick(CEventHandler handler);
 	void onRightClick(CEventHandler handler);
 	void onRightDblclick(CEventHandler handler);
-	// High-level context menu event. The control resolves the mouse and
-	// keyboard paths, hit-testing and DPI. clientPos and screenPos are
-	// logical coordinates; screenPos is ready for Menu::pop(), clientPos is
-	// in the ListView client area. realPos is the untouched Win32
-	// client-area point in device pixels, for callers that need the real
-	// position (for example to hand it to TrackPopupMenu).
+
 	struct ContextMenuInfo {
 		POINT clientPos{};
 		POINT screenPos{};
 		POINT realPos{};
+		// Important: item and subItem is hit-test result!! If you need to perform operations
+		// for selected items, you need to get the selected item(s) by yourself, not depending
+		// on this field
 		int item = -1;
 		int subItem = -1;
 		UINT hitFlags = 0;

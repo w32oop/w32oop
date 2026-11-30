@@ -141,6 +141,11 @@ protected:
 			auto* info = reinterpret_cast<NMLISTVIEW*>(ev.lParam);
 			updateInfo(L"Column " + std::to_wstring(info->iSubItem) + L" clicked.");
 		});
+		list.onContextMenu([this](const ListView::ContextMenuInfo& info) {
+			Menu({ MenuItem(L"Example menu", 1, [this] {
+				alert(L"Callback is called!");
+			}) }).pop(info.screenPos, this);
+		});
 
 		// Fill the space above the fixed rows. A MATCH_CONSTRAINT axis needs
 		// both anchors, otherwise it resolves to the intrinsic size.

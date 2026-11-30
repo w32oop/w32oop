@@ -75,6 +75,9 @@
     <ClCompile Include="..\..\..\GUI\DialogHelper.cpp">
       <Filter>w32oop</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\System\Clipboard.cpp">
+      <Filter>w32oop</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="app.manifest">
@@ -245,6 +248,9 @@
       <Filter>头文件</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\GUI\DialogHelper.hpp">
+      <Filter>w32oop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\System\Clipboard.hpp">
       <Filter>w32oop</Filter>
     </ClInclude>
   </ItemGroup>

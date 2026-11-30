@@ -79,9 +79,12 @@ using namespace w32oop::network;
 
 #ifndef W32USE_NO_SYSTEM
 // Use System
+#include "./System/Clipboard.hpp"
 #include "./System/Service.hpp"
 #include "./System/Registry.hpp"
 #ifdef W32USE_SIMPLE
+using w32oop::system::ClipboardSession;
+using w32oop::system::Clipboard;
 using w32oop::system::Service;
 using w32oop::system::ServiceManager;
 using w32oop::system::RegistryKey;

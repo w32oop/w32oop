@@ -181,6 +181,7 @@
     <ClCompile Include="..\..\..\IO\PipeServer.cpp" />
     <ClCompile Include="..\..\..\Network\HttpRequest.cpp" />
     <ClCompile Include="..\..\..\Network\HttpResponse.cpp" />
+    <ClCompile Include="..\..\..\System\Clipboard.cpp" />
     <ClCompile Include="..\..\..\System\Hooks.cpp" />
     <ClCompile Include="..\..\..\System\Registry.cpp" />
     <ClCompile Include="..\..\..\System\Service.cpp" />
@@ -216,6 +217,7 @@
     <ClInclude Include="..\..\..\Network\def.hpp" />
     <ClInclude Include="..\..\..\Network\HttpRequest.hpp" />
     <ClInclude Include="..\..\..\Network\HttpResponse.hpp" />
+    <ClInclude Include="..\..\..\System\Clipboard.hpp" />
     <ClInclude Include="..\..\..\System\def.hpp" />
     <ClInclude Include="..\..\..\System\Hooks.hpp" />
     <ClInclude Include="..\..\..\System\Registry.hpp" />

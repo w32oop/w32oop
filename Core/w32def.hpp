@@ -25,7 +25,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #include <functional>
 #include <mutex>
 #include <format>
-#include <utility>
+#include <variant>
 #include <concepts>
 #include <optional>
 #include <type_traits>
@@ -71,6 +71,12 @@ namespace w32oop {
 		class win32_exception : public w32oop_exception {
 		public:
 			win32_exception(std::string d) : w32oop_exception(d) {}
+		};
+
+		class system_resource_exception : public w32oop_exception {
+		public:
+			system_resource_exception(std::string d) : w32oop_exception(d) {}
+			system_resource_exception() : w32oop_exception("System Resource Exception") {}
 		};
 	}
 

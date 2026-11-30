@@ -215,39 +215,63 @@ protected:
 	// on empty space.
 	void showRowMenu(const ListView::ContextMenuInfo& info) {
 		const int item = info.item;
+		const int cell = info.subItem;
 		const bool hasRow = item >= 0;
 		updateInfo(hasRow
 			? L"Right-click row " + std::to_wstring(item) + L"."
 			: L"Right-click outside a row.");
+		if (!hasRow) return;
 
 		Menu menu(std::vector<MenuItem>{
-			MenuItem(L"Insert row above", 1, [this, item] {
+			MenuItem(L"Copy cell (not selected)", 1, [this, item, cell] {
+				try {
+					Clipboard::openSession(hwnd).setText(list.get_cell(item, cell));
+					updateInfo(L"Copied");
+				}
+				catch (std::exception& exc) {
+					updateInfo(L"Cannot copy: " + w32oop::util::str::converts::str_wstr(exc.what()));
+				}
+			}),
+			MenuItem::separator(),
+			MenuItem(L"Insert row above", 2, [this, item] {
 				list.insert_row(item, makeRow(item));
 				list.ensure_visible(item);
 				updateInfo(L"Row inserted at " + std::to_wstring(item) + L".");
 			}),
-			MenuItem(L"Insert row below", 2, [this, item] {
+			MenuItem(L"Insert row below", 3, [this, item] {
 				const int index = item + 1;
 				list.insert_row(index, makeRow(index));
 				list.ensure_visible(index);
 				updateInfo(L"Row inserted at " + std::to_wstring(index) + L".");
 			}),
+			MenuItem(L"Insert row below using clipboard text", 4, [this, item] {
+				const int index = item + 1;
+				try {
+					list.insert_row(index, SimpleListView::Row{ .cells = {
+						Clipboard::openSession(hwnd).getText().value_or(L"No text in clipboard"),
+						std::to_wstring(static_cast<long long>(index) * index),
+						(index % 2) ? L"odd" : L"even",
+					} });
+					list.ensure_visible(index);
+					updateInfo(L"Row inserted at " + std::to_wstring(index) + L".");
+				}
+				catch (std::exception& exc) {
+					updateInfo(L"Cannot execute: " + w32oop::util::str::converts::str_wstr(exc.what()));
+				}
+			}),
 			MenuItem::separator(),
-			MenuItem(L"Remove row", 3, [this, item] {
+			MenuItem(L"Remove row", 5, [this, item] {
 				list.remove_row(item);
 				updateInfo(L"Row " + std::to_wstring(item) + L" removed.");
 			}),
-			MenuItem(L"Clear all rows", 4, [this] {
+			MenuItem(L"Clear all rows", 6, [this] {
 				list.clear_rows();
 				updateInfo(L"All rows cleared.");
 			}),
 		});
 
 		auto& items = menu.get_children();
-		items[0].enable(hasRow);
-		items[1].enable(hasRow);
-		items[3].enable(hasRow);
-		items[4].enable(list.row_count() > 0);
+		items[7].enable(list.row_count() > 0);
 
 		menu.pop(info.screenPos, &list);
 	}

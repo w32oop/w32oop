@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+﻿cmake_minimum_required(VERSION 3.21)
 
 project(w32oop VERSION 1.0.0 LANGUAGES CXX)
 
@@ -36,6 +36,7 @@ set(W32OOP_SOURCES
     IO/PipeServer.cpp
     Network/HttpRequest.cpp
     Network/HttpResponse.cpp
+    System/Clipboard.cpp
     System/Hooks.cpp
     System/Registry.cpp
     System/Service.cpp
