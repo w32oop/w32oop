@@ -533,6 +533,11 @@ void w32oop::ui::foundation::ListView::set_selection_state(bool selected, int in
 	if (selected) ensure_visible(index);
 }
 
+void w32oop::ui::foundation::ListView::select_all() {
+	LVITEMW _macro_lvi{}; _macro_lvi.stateMask = (0x0002); _macro_lvi.state = (0x0002);
+	send((0x1000 + 43), (WPARAM)(-1), (LPARAM)(LVITEMW*)&_macro_lvi);
+}
+
 void w32oop::ui::foundation::ListView::clear_selection() {
 	validate_hwnd();
 	LVITEMW item{};
@@ -780,9 +785,8 @@ void w32oop::ui::foundation::ListView::handleLvnKeydown(EventData& ev) {
 		!(GetKeyState(VK_RWIN) & 0x8000)
 	) {
 		if (!multiple()) return;
-		{ LVITEMW _macro_lvi{}; _macro_lvi.stateMask = (0x0002); _macro_lvi.state = (0x0002);
-		send((0x1000 + 43), (WPARAM)(-1), (LPARAM)(LVITEMW*)&_macro_lvi); };
 		ev.preventDefault();
+		select_all();
 	}
 }
 

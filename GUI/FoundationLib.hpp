@@ -780,6 +780,7 @@ public:
 	std::vector<int> get_selected_items() const;
 	int selection_count() const;
 	void set_selection_state(bool selected, int index);
+	void select_all();
 	void clear_selection();
 	int get_top_index() const;
 	void ensure_visible(int index);

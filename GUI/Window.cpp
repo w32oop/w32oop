@@ -945,11 +945,11 @@ int Window::run(Window* dialog) {
 				hRootWnd = GetAncestor(lpMsg->hwnd, GA_ROOT);
 				if (hRootWnd == NULL) hRootWnd = lpMsg->hwnd;
 			}
-			if (dialogHandling) {
-				if (IsDialogMessageW(hRootWnd, lpMsg)) continue;
-			}
 			if (acceleratorHandling) {
 				if (TranslateAcceleratorW(hRootWnd, acceleratorTable, lpMsg)) continue;
+			}
+			if (dialogHandling) {
+				if (IsDialogMessageW(hRootWnd, lpMsg)) continue;
 			}
 			// normal message handling
 			TranslateMessage(lpMsg);
