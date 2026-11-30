@@ -640,8 +640,12 @@ protected:
 
 public:
 	// dialogs
+	// Warning: only call this from owner thread
 	virtual void alert(std::wstring content, std::optional<std::wstring> title = std::nullopt, PCWSTR icon = TD_INFORMATION_ICON);
+	// Warning: only call this from owner thread
 	virtual bool confirm(std::wstring content, std::optional<std::wstring> title = std::nullopt, std::optional<std::wstring> instruction = std::nullopt, PCWSTR icon = IDI_QUESTION);
+	// Warning: only call this from owner thread
+	// Compared to this wrapper, we recommend you to use InputDialog().getInput for better type security
 	virtual std::optional<std::wstring> prompt(std::wstring promptText, std::wstring defaultValue = L"", std::wstring title = L"Input");
 	
 };

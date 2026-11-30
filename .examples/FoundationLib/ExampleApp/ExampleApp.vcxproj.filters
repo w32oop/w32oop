@@ -73,7 +73,7 @@
       <Filter>w32oop</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\GUI\DialogHelper.cpp">
-      <Filter>头文件</Filter>
+      <Filter>w32oop</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -241,11 +241,11 @@
     <ClInclude Include="resource.h">
       <Filter>头文件</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\GUI\DialogHelper.hpp">
-      <Filter>头文件</Filter>
-    </ClInclude>
     <ClInclude Include="TaskDialogExample.hpp">
       <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\GUI\DialogHelper.hpp">
+      <Filter>w32oop</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

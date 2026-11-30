@@ -58,23 +58,36 @@ void w32oop::ui::foundation::StaticEx::setup_event_handlers() {
 }
 
 wstring w32oop::ui::foundation::StatusBar::get_text(int part) const {
-	int len = LOWORD(send(SB_GETTEXTLENGTH, part, 0));
+	int len = LOWORD(send(SB_GETTEXTLENGTHW, part, 0));
 	if (!len || len < 0 || len > 32768) return wstring();
 	auto buffer = std::make_unique<WCHAR[]>(static_cast<size_t>(len) + 1);
-	send(SB_GETTEXTW, part, (LPARAM)buffer.get());
+	if (old_wndproc) ::CallWindowProcW(old_wndproc, hwnd, SB_GETTEXTW, part, (LPARAM)buffer.get());
+	else throw window_illegal_state_exception("Window procedure is lost!");
 	return buffer.get();
 }
 
 void w32oop::ui::foundation::StatusBar::set_text(int index, const std::wstring& t) {
-	// status bar does not follow our request, when we use SendMessageW, it always
-	// interpret according to project configuration, ignoring our request, causing
-	// broken data so we need to manually hack it
-#ifdef UNICODE
-	send(SB_SETTEXT, (index), (LPARAM)t.c_str());
-#else
-	std::string converted = w32oop::util::str::converts::wstr_str(t);
-	::SendMessageA(hwnd, SB_SETTEXT, (index), (LPARAM)converted.c_str());
-#endif // UNICODE
+	send(SB_SETTEXTW, (index), (LPARAM)t.c_str());
+}
+
+void w32oop::ui::foundation::StatusBar::handleDangerMessages(EventData& ev) {
+	switch (ev.message) {
+	case SB_GETTIPTEXTW:
+	case SB_GETTIPTEXTA:
+		// these two messages are completely a shit because it can't even get required
+		// buffer size so we just directly f**k them
+		break;
+	case SB_GETTEXTW:
+	case SB_GETTEXTA:
+		// although they can get required buffer size, they are also unsafe because
+		// an evil process can fake a message to us and if we just accept it, any
+		// memory write will happen, so we also **ck them. Our app is not impacted
+		// because we directly call the old window procedure.
+		break;
+	default:
+		return;
+	}
+	ev.preventDefault();
 }
 
 HWND w32oop::ui::foundation::InputDialog::new_window() {
@@ -132,9 +145,29 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 
 	center(); set_topmost(true);
 
+	WCHAR okText[32]{}, cancelText[32]{};
+	w32BaseHandle<HMODULE, false, FreeLibrary, std::runtime_error> user32 = LoadLibraryW(L"user32.dll");
+	/*
+  800, 	"确定"
+  801, 	"取消"
+  802, 	"中止(&A)"
+  803, 	"重试(&R)"
+  804, 	"忽略(&I)"
+  805, 	"是(&Y)"
+  806, 	"否(&N)"
+  807, 	"关闭(&C)"
+  808, 	"帮助"
+  809, 	"重试(&T)"
+  810, 	"继续(&C)"
+	*/
+	LoadStringW(user32, 800, okText, 32);
+	LoadStringW(user32, 801, cancelText, 32);
+	if (!okText[0]) memcpy(okText, L"OK", 6);
+	if (!cancelText[0]) memcpy(cancelText, L"Cancel", 14);
+
 	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | (_usePassmode ? ES_PASSWORD : 0)); editBox.create();
-	accept = Button(hwnd, L"OK", 1, 1, 0, 0, 0, Button::STYLE | BS_DEFPUSHBUTTON);
-	reject = Button(hwnd, L"Cancel", 1, 1, 0, 0, IDCANCEL);
+	accept = Button(hwnd, okText, 1, 1, 0, 0, 0, Button::STYLE | BS_DEFPUSHBUTTON);
+	reject = Button(hwnd, cancelText, 1, 1, 0, 0, IDCANCEL);
 	accept.create(); reject.create();
 	accept.onClick([this](EventData&) { rejected = false; close(); });
 	reject.onClick([this](EventData&) { rejected = true; close(); });
@@ -404,7 +437,7 @@ int w32oop::ui::foundation::ListView::get_column_width(int index) const {
 
 int w32oop::ui::foundation::ListView::column_count() const {
 	HWND header = (HWND)send(LVM_GETHEADER, 0, 0);
-	return header ? Header_GetItemCount(header) : 0;
+	return header ? (int)::SendMessageW((header), (0x1200 + 0), 0, 0L) : 0;
 }
 
 void w32oop::ui::foundation::ListView::delete_column(int index) {
@@ -641,14 +674,6 @@ w32oop::ui::foundation::ListView::makeContextMenuInfo(POINT physicalClientPos, b
 	return info;
 }
 
-void w32oop::ui::foundation::ListView::handleContextMenuNotification(EventData& ev) {
-	if (!onContextMenuHandler || !ev.lParam) return;
-	// ptAction is in client coordinates. iItem is not reliable outside the
-	// first report column, so always hit-test the point.
-	auto* activate = reinterpret_cast<NMITEMACTIVATE*>(ev.lParam);
-	onContextMenuHandler(makeContextMenuInfo(activate->ptAction, false, -1));
-}
-
 void w32oop::ui::foundation::ListView::handleContextMenuMessage(EventData& ev) {
 	if (!onContextMenuHandler) return;
 	const int x = GET_X_LPARAM(ev.lParam);
@@ -658,12 +683,17 @@ void w32oop::ui::foundation::ListView::handleContextMenuMessage(EventData& ev) {
 	// request, which uses (-1, -1), is handled here.
 	if (x != -1 || y != -1) return;
 
-	int item = ListView_GetNextItem(hwnd, -1, LVNI_FOCUSED);
-	if (item < 0) item = ListView_GetNextItem(hwnd, -1, LVNI_SELECTED);
+	int item = (int)send((0x1000 + 12), (WPARAM)(int)(-1), 
+		((LPARAM)(DWORD)((LONG)(((WORD)(((DWORD_PTR)((0x0001))) & 0xffff)) | 
+			((DWORD)((WORD)(((DWORD_PTR)(0)) & 0xffff))) << 16))));
+	if (item < 0) item = (int)send((0x1000 + 12), (WPARAM)(int)(-1), 
+		((LPARAM)(DWORD)((LONG)(((WORD)(((DWORD_PTR)((0x0002))) & 0xffff)) 
+			| ((DWORD)((WORD)(((DWORD_PTR)(0)) & 0xffff))) << 16))));
 
 	POINT clientPos{};
 	RECT rc{};
-	if (item >= 0 && ListView_GetItemRect(hwnd, item, &rc, LVIR_BOUNDS)) {
+	if (item >= 0 && (BOOL)send((0x1000 + 14), (WPARAM)(int)(item), ((&rc) ? 
+		(((RECT*)(&rc))->left = (0), (LPARAM)(RECT*)(&rc)) : (LPARAM)(RECT*)0))) {
 		clientPos.x = (rc.left + rc.right) / 2;
 		clientPos.y = (rc.top + rc.bottom) / 2;
 	}
@@ -676,6 +706,22 @@ void w32oop::ui::foundation::ListView::handleContextMenuMessage(EventData& ev) {
 
 	ev.preventDefault();
 	onContextMenuHandler(makeContextMenuInfo(clientPos, true, item));
+}
+
+void w32oop::ui::foundation::ListView::handleContextMenuNotification(EventData& ev) {
+	if (!onContextMenuHandler || !ev.lParam) return;
+	// ptAction is in client coordinates. iItem is not reliable outside the
+	// first report column, so always hit-test the point.
+	auto* activate = reinterpret_cast<NMITEMACTIVATE*>(ev.lParam);
+	onContextMenuHandler(makeContextMenuInfo(activate->ptAction, false, -1));
+}
+
+void w32oop::ui::foundation::ListView::handle_LVM_GETISEARCHSTRING(EventData& ev) {
+	if (ev.message == LVM_GETISEARCHSTRINGW || ev.message == LVM_GETISEARCHSTRINGA) {
+		// https://learn.microsoft.com/zh-cn/windows/win32/controls/lvm-getisearchstring
+		// this message is too dangerous. we block this message
+		ev.preventDefault();
+	}
 }
 
 void w32oop::ui::foundation::ListView::register_notification(msg_t code, CEventHandler* handler) {
@@ -753,6 +799,9 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	// keyboard path (Shift+F10 / VK_APPS) from WM_CONTEXTMENU.
 	WINDOW_add_handler(WM_CONTEXTMENU, handleContextMenuMessage);
 	WINDOW_add_notification_handler(NM_RCLICK, handleContextMenuNotification);
+	// self messages
+	WINDOW_add_handler(LVM_GETISEARCHSTRINGW, handle_LVM_GETISEARCHSTRING);
+	WINDOW_add_handler(LVM_GETISEARCHSTRINGA, handle_LVM_GETISEARCHSTRING);
 	// User-facing notifications.
 	register_notification(NM_CLICK, &onClickHandler);
 	register_notification(NM_DBLCLK, &onDblclickHandler);

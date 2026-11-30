@@ -47,6 +47,13 @@ protected:
 
 		btn.onClick([this](EventData&) {
 			bar.set_text(1, L"Clicks: " + std::to_wstring(++clicks));
+			dialog::TaskDialog().owner(hwnd)
+				.icon(IDI_APPLICATION)
+				.title(L"Success")
+				.instruction(L"Here is the new text:")
+				.content(bar.get_text(1))
+				.closable(true)
+				.show();
 		});
 	}
 };

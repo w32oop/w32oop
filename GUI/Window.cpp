@@ -1231,16 +1231,22 @@ void Window::remove_all_hot_key_global() {
 
 
 void Window::alert(std::wstring content, std::optional<std::wstring> title, PCWSTR icon) {
+	validate_hwnd();
+	validate_thread();
 	std::wstring myTitle = title.value_or(text());
 	dialog::alert(hwnd, content, myTitle, icon);
 }
 
 bool Window::confirm(std::wstring content, std::optional<std::wstring> title, std::optional<std::wstring> instruction, PCWSTR icon) {
+	validate_hwnd();
+	validate_thread();
 	std::wstring myTitle = title.value_or(text());
 	return dialog::confirm(hwnd, content, myTitle, instruction.value_or(L""s), icon);
 }
 
 std::optional<std::wstring> Window::prompt(std::wstring promptText, std::wstring defaultValue, std::wstring title) {
+	validate_hwnd();
+	validate_thread();
 	return dialog::prompt(hwnd, promptText, defaultValue, title);
 }
 

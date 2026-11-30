@@ -62,6 +62,9 @@ namespace w32oop::exceptions {
     w32oop_declare_exception_class_from(invalid_font, gdi_exception);
     w32oop_declare_exception_class_from(font_creation_failure, gdi_exception);
     w32oop_declare_exception_class_from(font_already_created, gdi_exception);
+
+    w32oop_declare_exception_class_from(dialog, ui_exception);
+    w32oop_declare_exception_class_from(task_dialog_creation_failure, dialog_exception);
 }
 
 #include <CommCtrl.h>

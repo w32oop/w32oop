@@ -118,6 +118,27 @@ public:
 namespace foundation {
 
 
+/* Important security notice:
+Some messages are extremely dangerous. A hacker can send the message to your application,
+then cause either application crash (access violation) or even worse -- any memory write
+so we either block them or handle them specially. If you are adding new controls who has
+the following messages, please be caution. To learn more, please see
+
+https://learn.microsoft.com/zh-cn/windows/win32/controls/sec-comctls
+
+Here is the list of dangerous messages and its control and its current state:
+
+CB_GETLBTEXT				ComboBox	Currently not implemented, so not impacted
+LVM_GETISEARCHSTRING[WA]	ListView	Directly blocked in ListView::handle_LVM_GETISEARCHSTRING
+SB_GETTEXT[WA]				StatusBar	Directly blocked in StatusBar::handleDangerMessages
+SB_GETTIPTEXT[WA]			StatusBar	Directly blocked in StatusBar::handleDangerMessages
+TB_GETBUTTONTEXT[WA]		ToolBar		Currently not implemented, so not impacted
+TTM_GETTEXT[WA]				Tooltip		Currently not implemented, so not impacted
+TVM_GETISEARCHSTRING[WA]	TreeView	Currently not implemented, so not impacted
+
+*/
+	
+
 #pragma region Standard controls (they are registered by user32 so we can directly use them)
 
 // Basic Static class. Directly uses system Static class, no extra windows.
@@ -265,6 +286,10 @@ private:
 protected:
 	virtual void setup_event_handlers() override {
 		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
+		addEventListener(WM_KEYDOWN, [this](EventData& data) {
+			if (data.hwnd != this->hwnd) return;
+			if (data.wParam == VK_ESCAPE) data.preventDefault(); // otherwise parent window will be f**ked
+		});
 		WINDOW_add_notification_handler(EN_CHANGE, onEditChanged);
 	}
 };
@@ -576,9 +601,14 @@ protected:
 	void onDpiChanged(EventData&) {
 		apply_parts();
 	}
+	void handleDangerMessages(EventData&);
 	virtual void setup_event_handlers() override {
 		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
 		WINDOW_add_handler(WM_DPICHANGED_BEFOREPARENT, onDpiChanged);
+		WINDOW_add_handler(SB_GETTEXTW, handleDangerMessages);
+		WINDOW_add_handler(SB_GETTEXTA, handleDangerMessages);
+		WINDOW_add_handler(SB_GETTIPTEXTW, handleDangerMessages);
+		WINDOW_add_handler(SB_GETTIPTEXTA, handleDangerMessages);
 	}
 };
 
@@ -829,6 +859,8 @@ private:
 	void handleLvnKeydown(EventData& ev);
 	void handleContextMenuMessage(EventData& ev);
 	void handleContextMenuNotification(EventData& ev);
+	// self events
+	void handle_LVM_GETISEARCHSTRING(EventData& ev);
 	// physicalClientPos is the raw Win32 client-area point: it is used for
 	// hit-testing and kept verbatim in realPos, while the returned info
 	// also carries logical coordinates.
@@ -1067,10 +1099,13 @@ public:
 	std::wstring getPrompt() const { return prompt; }
 	void setPrompt(std::wstring new_value) { prompt = new_value; update(); }
 	std::wstring getText() const { return textBuffer; }
+	// If you set these texts DO NOT forget to create() first
 	void setText(std::wstring text) { editBox.text(text); }
 	void setMultiple(bool multiple = true);
+	// If you set these texts DO NOT forget to create() first
 	void setAcceptButtonText(std::wstring t) { accept.text(t); }
 	void setRejectButtonText(std::wstring t) { reject.text(t); }
+	// If you set these texts DO NOT forget to create() first
 	void setButtonsText(std::wstring a, std::wstring b) {
 		setAcceptButtonText(a);
 		setRejectButtonText(b);
@@ -1080,6 +1115,7 @@ public:
 		_usePassmode = mode;
 		return true;
 	}
+	// If you set this DO NOT forget to create() first
 	void setPasswordChar(WCHAR c) { editBox.password_char(c); }
 };
 

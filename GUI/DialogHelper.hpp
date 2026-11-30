@@ -89,6 +89,7 @@ namespace w32oop::ui::dialog {
 		DECLARE_FIELD_SETTER(override_flags, DWORD, dwFlags);
 
 		DECLARE_BOOL_FLAG(closable, TDF_ALLOW_DIALOG_CANCELLATION);
+		DECLARE_BOOL_FLAG(closeable, TDF_ALLOW_DIALOG_CANCELLATION);
 		DECLARE_BOOL_FLAG(default_checked, TDF_VERIFICATION_FLAG_CHECKED);
 		DECLARE_BOOL_FLAG(default_expanded, TDF_EXPANDED_BY_DEFAULT);
 
@@ -126,6 +127,9 @@ namespace w32oop::ui::dialog {
 			Shield,
 		};
 
+		// You can use the system defined values like IDI_APPLICATION, but if you
+		// do so, you make sure the `instance` is nullptr, otherwise it will attempt
+		// to seek the resource from your app and then fail
 		TaskDialog& icon(PCWSTR value) {
 			// psz和h是个union，千万不要设置另外一个为NULL
 			config.pszMainIcon = value; use_hicon_main(false); return *this;
@@ -147,8 +151,13 @@ namespace w32oop::ui::dialog {
 		// TODO: add event callbacks
 
 	public:
-		// show
+		// show, returns false if failed. GetLastError to check the failure reason
 		bool show();
+		// this is more convenient because you can directly get result, but it will throw if fail, be caution
+		inline TaskDialog& showWithResult() {
+			if (!show()) throw exceptions::task_dialog_creation_failure_exception();
+			return *this;
+		}
 
 	public:
 		// results
