@@ -36,6 +36,7 @@ using namespace w32oop::concurrency;
 
 #ifndef W32USE_NO_GUI
 // Use GUI
+#include "./GUI/DialogHelper.hpp"
 #include "./GUI/Font.hpp"
 #include "./GUI/Window.hpp"
 #include "./GUI/LayoutManager.hpp"

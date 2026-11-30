@@ -41,16 +41,8 @@ protected:
         // Microsoft will send a WM_WINDOWPOSCHANGED so dont worry and there is no need to dispatch it manually
     }
     void onClose(EventData& event) {
-        if (unsaved) {
-            int result = MessageBoxW(
-                hwnd,
-                L"You have unsaved changes. Do you really want to close?",
-                L"Confirm Close",
-                MB_YESNO | MB_ICONQUESTION
-            );
-            if (result == IDNO) {
-                event.preventDefault(); // Prevent the window from closing
-            }
+        if (unsaved && !confirm(L"You have unsaved changes. Do you really want to close?", L"Confirm Close")) {
+            event.preventDefault(); // Prevent the window from closing
         }
     }
     void doLayout(EventData&) {

@@ -209,7 +209,7 @@ namespace MyDemo {
 			// Bubble:
 			addEventListener(WINDOW_NOTIFICATION_CODES + BN_CLICKED, [this](EventData& event) {
 				if (!dynamic_cast<Button*>(event.source())) return; // check if it's a button
-				MessageBoxW(hwnd, (L"Button: " + event.source()->text()).c_str(), L"Bubbled to Parent Window", MB_ICONINFORMATION);
+				alert(L"Button: " + event.source()->text(), L"Bubbled to Parent Window");
 			});
 
 			// Button1: Doesn't handle; the event will bubble to the parent window.
@@ -218,13 +218,13 @@ namespace MyDemo {
 			//  The event will bubble to the parent window.
 			btn2.onClick([this](EventData& event) {
 		        UNREFERENCED_PARAMETER(event);
-				MessageBoxW(hwnd, L"Button2 Handler", L"Button2", MB_ICONINFORMATION);
+				alert(L"Button2 Handler", L"Button2");
 			});
 
 			// Button3: Handles the event *with* `stopPropagation()`.
 			//  The event will **NOT** bubble to the parent window.
 			btn3.onClick([this](EventData& event) {
-				MessageBoxW(hwnd, L"Button3 Handler", L"Button3", MB_ICONINFORMATION);
+				alert(L"Button3 Handler", L"Button3");
 				event.stopPropagation();
 			});
 
@@ -255,7 +255,7 @@ namespace MyDemo {
 					bubble_sort(arr);
 					out = format(L"[4] Result: {}", arr[3]);
 				}
-				MessageBoxW(hwnd, out.c_str(), L"Result", MB_ICONINFORMATION);
+				alert(out.c_str(), L"Result");
 			});
 
 			// Button5: Open extended demo.
@@ -274,7 +274,7 @@ namespace MyDemo {
 			});
 		}
 		void onClicked(EventData&) {
-			MessageBoxW(hwnd, L"Window clicked!", L"Notification", MB_OK);
+			alert(L"Window clicked!");
 		}
 	private:
 		virtual void setup_event_handlers() override {

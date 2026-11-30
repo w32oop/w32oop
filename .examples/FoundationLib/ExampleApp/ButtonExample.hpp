@@ -16,7 +16,7 @@ protected:
 		btn.create(L"Button", 1, 1);
 		layout.define(btn).centerInParent().width(100).height(30);
 		btn.onClick([this](EventData&) {
-			MessageBoxW(hwnd, L"Button is clicked!!", text().c_str(), MB_ICONINFORMATION);
+			alert(L"Button is clicked!!");
 		});
 	}
 };

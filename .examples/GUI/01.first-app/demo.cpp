@@ -6,20 +6,13 @@
 #include <w32use.hpp>
 #include <commctrl.h>
 
-#pragma comment(linker, "\"/manifestdependency:type='win32' \
-    name='Microsoft.Windows.Common-Controls' version='6.0.0.0' \
-    processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
-
 using namespace std;
 class MyFirstApp : public Window {
 public:
     MyFirstApp() : Window(L"My First App", 480, 320, 0, 0, WS_OVERLAPPEDWINDOW) {}
 protected:
     void onClicked(EventData&) {
-        int i = 0;
-        TaskDialog(hwnd, NULL, L"My First App MessageBox",
-            L"You did it!", L"The window was clicked.", TDCBF_CANCEL_BUTTON | TDCBF_OK_BUTTON,
-            TD_INFORMATION_ICON, &i);
+        alert(L"You did it!\nThe window was clicked.");
     }
     void onPaint(EventData& event) {
         event.preventDefault();

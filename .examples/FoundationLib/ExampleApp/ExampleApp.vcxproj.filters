@@ -72,6 +72,9 @@
     <ClCompile Include="..\..\..\System\Service.cpp">
       <Filter>w32oop</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\GUI\DialogHelper.cpp">
+      <Filter>头文件</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="app.manifest">
@@ -236,6 +239,12 @@
       <Filter>头文件</Filter>
     </ClInclude>
     <ClInclude Include="resource.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\GUI\DialogHelper.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="TaskDialogExample.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>

@@ -302,11 +302,11 @@ protected:
 				static_cast<long long>(lstSingle.getItemData(selection));
 			const long long updated = previous + 100;
 			lstSingle.setItemData(selection, static_cast<LPARAM>(updated));
-			MessageBoxW(hwnd,
+			alert(
 				(L"Item " + describeItem(lstSingle, selection)
 					+ L"\r\n\r\nItem data: " + std::to_wstring(previous)
 					+ L" -> " + std::to_wstring(updated)).c_str(),
-				L"Item data", MB_ICONINFORMATION);
+				L"Item data");
 			updateInfo();
 		});
 
@@ -370,9 +370,7 @@ protected:
 			setStatus(L"Rename: no item is selected");
 			return;
 		}
-		InputDialog dialog(L"Rename item", 360, 145, hwnd);
-		auto newText = dialog.getInput<std::wstring>(
-			L"New text for the selected item:", lstSingle.getItemText(selection));
+		auto newText = prompt(L"New text for the selected item:", lstSingle.getItemText(selection), L"Rename item");
 		if (!newText.has_value()) {
 			setStatus(L"Rename cancelled");
 			return;

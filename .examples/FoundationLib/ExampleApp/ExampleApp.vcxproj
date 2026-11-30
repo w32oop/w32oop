@@ -169,6 +169,7 @@
     <ClCompile Include="..\..\..\Concurrency\EventObject.cpp" />
     <ClCompile Include="..\..\..\Concurrency\Process.cpp" />
     <ClCompile Include="..\..\..\Concurrency\Thread.cpp" />
+    <ClCompile Include="..\..\..\GUI\DialogHelper.cpp" />
     <ClCompile Include="..\..\..\GUI\Font.cpp" />
     <ClCompile Include="..\..\..\GUI\FoundationLib.cpp" />
     <ClCompile Include="..\..\..\GUI\LayoutManager.cpp" />
@@ -199,6 +200,7 @@
     <ClInclude Include="..\..\..\Core\w32def.hpp" />
     <ClInclude Include="..\..\..\Core\w32handle.hpp" />
     <ClInclude Include="..\..\..\GUI\def.hpp" />
+    <ClInclude Include="..\..\..\GUI\DialogHelper.hpp" />
     <ClInclude Include="..\..\..\GUI\Font.hpp" />
     <ClInclude Include="..\..\..\GUI\FoundationLib.hpp" />
     <ClInclude Include="..\..\..\GUI\InternalMessageBox.hpp" />
@@ -240,6 +242,7 @@
     <ClInclude Include="StaticExExample.hpp" />
     <ClInclude Include="CheckBoxExample.hpp" />
     <ClInclude Include="ListBoxExample.hpp" />
+    <ClInclude Include="TaskDialogExample.hpp" />
     <ClInclude Include="TrackBarExample.hpp" />
     <ClInclude Include="StatusBarExample.hpp" />
   </ItemGroup>

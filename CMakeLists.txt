@@ -24,6 +24,7 @@ set(W32OOP_SOURCES
     Concurrency/EventObject.cpp
     Concurrency/Process.cpp
     Concurrency/Thread.cpp
+    GUI/DialogHelper.cpp
     GUI/Font.cpp
     GUI/FoundationLib.cpp
     GUI/LayoutManager.cpp

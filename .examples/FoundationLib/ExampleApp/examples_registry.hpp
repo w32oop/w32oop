@@ -12,6 +12,7 @@
 #include "SimpleListViewExample.hpp"
 #include "TrackBarExample.hpp"
 #include "StatusBarExample.hpp"
+#include "TaskDialogExample.hpp"
 #include "AboutView.hpp"
 #pragma endregion
 
@@ -29,9 +30,10 @@ static const std::vector<MyExample> Examples{
 	MyExample(L"TrackBar", [](HWND parent) { return std::make_shared<TrackBarExample>(parent); }),
 	MyExample(L"StatusBar", [](HWND parent) { return std::make_shared<StatusBarExample>(parent); }),
 	MyExample(L"---", [](HWND) { return nullptr; }),
+	MyExample(L"TaskDialog", [](HWND parent) { return std::make_shared<TaskDialogExample>(parent); }),
+	MyExample(L"---", [](HWND) { return nullptr; }),
 	MyExample(L"Benchmark", [](HWND hwnd) {
-		if (IDOK != MessageBoxW(hwnd, L"Are you sure? This will create a lot of windows!!!",
-			L"Warning", MB_ICONQUESTION | MB_OKCANCEL)) return nullptr;
+		if (!dialog::confirm(hwnd, L"Are you sure? This will create a lot of windows!!!", L"Warning")) return nullptr;
 		std::vector<std::shared_ptr<Window>> ws;
 		size_t s = 0;
 		for (size_t i = 0; i < 1000; ++i) try {
@@ -44,18 +46,18 @@ static const std::vector<MyExample> Examples{
 		catch (std::exception& exc) {
 			s = ws.size();
 			ws.clear();
-			MessageBoxW(hwnd, std::format(L"Created {} windows then failed at #{}!\r\nError: {}", s, i + 1,
+			dialog::alert(hwnd, std::format(L"Created {} windows then failed at #{}!\r\nError: {}", s, i + 1,
 				w32oop::util::str::converts::str_wstr(exc.what())).c_str(),
-				L"Benchmark", MB_ICONINFORMATION);
+				L"Benchmark");
 			break;
 		}
-		MessageBoxW(hwnd, std::format(L"Created {} windows", s).c_str(), L"Success", MB_ICONINFORMATION);
+		dialog::alert(hwnd, std::format(L"Created {} windows", s).c_str(), L"Success");
 		return nullptr;
 	}),
 	MyExample(L"---", [](HWND) { return nullptr; }),
 	MyExample(L"About", [](HWND parent) { return std::make_shared<AboutView>(parent); }),
 	MyExample(L"Quit", [](HWND hwnd) {
-		if (IDOK == MessageBoxW(hwnd, L"Are you sure?", L"Quit", MB_ICONQUESTION | MB_OKCANCEL))
+		if (dialog::confirm(hwnd, L"Are you sure?", L"Quit"))
 			PostMessageW(hwnd, WM_CLOSE, 0, 0);
 		return nullptr;
 	}),

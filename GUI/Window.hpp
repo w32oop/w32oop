@@ -10,6 +10,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #endif
 #include "./def.hpp"
 #include "./Font.hpp"
+#include "./DialogHelper.hpp"
 #include "../Utility/RAII.hpp"
 #pragma region internal macros
 #define package namespace
@@ -637,6 +638,12 @@ protected:
 	virtual void remove_all_hot_key_on_window() final;
 	virtual void remove_all_hot_key_global() final;
 
+public:
+	// dialogs
+	virtual void alert(std::wstring content, std::optional<std::wstring> title = std::nullopt, PCWSTR icon = TD_INFORMATION_ICON);
+	virtual bool confirm(std::wstring content, std::optional<std::wstring> title = std::nullopt, std::optional<std::wstring> instruction = std::nullopt, PCWSTR icon = IDI_QUESTION);
+	virtual std::optional<std::wstring> prompt(std::wstring promptText, std::wstring defaultValue = L"", std::wstring title = L"Input");
+	
 };
 
 #pragma region macros to simplify the event handling
