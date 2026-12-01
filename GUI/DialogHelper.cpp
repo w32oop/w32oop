@@ -1,5 +1,6 @@
 ﻿#include "DialogHelper.hpp"
 #include "FoundationLib.hpp"
+#include "../Utility/RAII.hpp"
 #include <chrono>
 
 #pragma comment(linker,"\"/manifestdependency:type='win32' \
@@ -12,6 +13,20 @@ namespace {
 		return (ULONGLONG)std::chrono::duration_cast<std::chrono::milliseconds>(
 			std::chrono::system_clock::now().time_since_epoch()).count();
 	}
+
+	static std::atomic<LONG_PTR> managed_counter;
+	static std::unordered_map<LONG_PTR, w32oop::ui::dialog::TaskDialog*> managed;
+	static SRWLOCK managed_lock = SRWLOCK_INIT;
+}
+
+void w32oop::ui::dialog::TaskDialog::AssocateSelfWithManaged() {
+	util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
+	managed.insert_or_assign(unique_id, this);
+}
+
+void w32oop::ui::dialog::TaskDialog::DetachSelfWithManaged() {
+	util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
+	managed.erase(unique_id);
 }
 
 HRESULT w32oop::ui::dialog::TaskDialog::StaticCallback(
@@ -19,7 +34,12 @@ HRESULT w32oop::ui::dialog::TaskDialog::StaticCallback(
 	_In_ WPARAM wParam, _In_ LPARAM lParam,
 	_In_ LONG_PTR lpRefData
 ) {
-	auto that = (w32oop::ui::dialog::TaskDialog*)lpRefData;
+	w32oop::ui::dialog::TaskDialog* that = nullptr;
+	try {
+		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
+		if (managed.contains(lpRefData)) that = managed.at(lpRefData);
+	}
+	catch (...) {}
 	if (!that) return S_OK;
 	return that->MyCallback(hwnd, msg, wParam, lParam);
 }
@@ -30,11 +50,17 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 ) {
 	switch (msg) {
 	case TDN_DIALOG_CONSTRUCTED:
+		this->hwnd = hWnd;
 		break;
 	case TDN_CREATED:
-		// created is later
-		this->hwnd = hWnd;
-		[[fallthrough]];
+		if (config.dwFlags & TDF_VERIFICATION_FLAG_CHECKED) _temp_checked_cb = true;
+		if (config.nDefaultRadioButton) _temp_checked_radio = config.nDefaultRadioButton;
+		updateButtonState();
+		if (callbacks.created) if (!callbacks.created(hWnd)) {
+			close();
+			break;
+		}
+		break;
 	case TDN_NAVIGATED:
 		// fix dialog buttons (only custom buttons support elev status)
 		updateButtonState();
@@ -62,7 +88,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		if (callbacks.buttonClicked) if (!callbacks.buttonClicked((int)wParam)) return S_FALSE;
 		break;
 	case TDN_VERIFICATION_CLICKED:
-		_temp_checked_cb = bool(wParam) ? TRUE : FALSE;
+		_temp_checked_cb = bool(wParam) ? true : false;
 		updateButtonState();
 		break;
 	case TDN_RADIO_BUTTON_CLICKED:
@@ -169,7 +195,7 @@ w32oop::ui::dialog::TaskDialog::Runtime w32oop::ui::dialog::TaskDialog::BuildRun
 	});
 	// callbacks
 	c.pfCallback = StaticCallback;
-	c.lpCallbackData = (LONG_PTR)this;
+	c.lpCallbackData = (LONG_PTR)0; // fill later
 	c.dwFlags |= TDF_CALLBACK_TIMER;
 	// finalize
 	return runtime;
@@ -228,7 +254,26 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	nButton_ = nRadioButton_ = 0;
 	checked_ = FALSE;
 	_start_time = nowms();
+	unique_id = ++managed_counter;
+	LONG_PTR local_id = unique_id;
+	{
+		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
+		managed.insert(std::make_pair(local_id, this));
+	}
+	runtime->c.lpCallbackData = local_id;
 	auto res = TaskDialogIndirect(&runtime->c, &nButton_, &nRadioButton_, &checked_);
+	decltype(this) newThis = nullptr;
+	try {
+		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
+		if (managed.contains(local_id)) newThis = managed.at(local_id);
+	}
+	catch (...) {}
+	if (!newThis) newThis = this;
+	newThis->unique_id = 0;
+	{
+		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
+		managed.erase(local_id);
+	}
 	if (res == S_OK) return true;
 	SetLastError(res);
 	return false;
@@ -239,6 +284,7 @@ bool w32oop::ui::dialog::TaskDialog::navigate() {
 	// copy a configuration so that they get independent memories and allow navigate page
 	Runtime* runtime = AddRuntimeToCache(BuildRuntime());
 	runtime->FixPointers();
+	runtime->c.lpCallbackData = unique_id;
 	// update
 	if (!send(TDM_NAVIGATE_PAGE, 0, (LPARAM)(LPVOID)&runtime->c)) {
 		RollbackRuntimeCache();

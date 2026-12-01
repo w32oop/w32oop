@@ -127,17 +127,19 @@ protected:
 				.checkbox_text(L"Check me to continue")
 				.icon(TaskDialog::Icon::Shield)
 				.closable()
-				.no_default_radio_button()
-				.use_command_links()
 				.common_buttons(TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON)
 				.add_button({ 101, L"Next Page", { .elevation_required = true, .checkbox_required = true } })
 				.add_button({ 102, L"Option B", { .require_radio_button_id = 202 } }) // declarative
 				.add_radio_button({ 201, L"Radio one" })
 				.add_radio_button({ 202, L"Radio two (check this to use option B)", { .disabled = true } })
 				.default_button(101)
-				.default_radio_button(201)
+				.no_default_radio_button()
+				.use_command_links()
+				.default_expanded()
+				.default_checked()
 				.timeout(15000)
 				.onHyperlink(hyperlinkHandler)
+				.onCreated([](HWND hwnd2) { return dialog::confirm(hwnd2, L"Dialog created! Continue?"); })
 				.onButtonClicked([&dlg, &hyperlinkHandler](int btnId) -> bool {
 					if (btnId != 101) return true;
 					dlg.prepare_navigate()

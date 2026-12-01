@@ -13,6 +13,11 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 
 namespace w32oop::ui::dialog::internal {
+	struct TaskDialog_StrConfigContainer {
+		std::wstring
+			title, mainInstruction, content, footer, checkbox,
+			expandBtnText, collapseBtnText, extraContent;
+	};
 	// This contains data and configurations, which can be copied safely
 	class TaskDialogConfigurationCentral : public w32GUIObject {
 	protected:
@@ -28,11 +33,7 @@ namespace w32oop::ui::dialog::internal {
 		TASKDIALOGCONFIG config{
 			.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW,
 		};
-		struct StrConfigContainer {
-			std::wstring
-				title, mainInstruction, content, footer, checkbox,
-				expandBtnText, collapseBtnText, extraContent;
-		} strConfig;
+		TaskDialog_StrConfigContainer strConfig;
 		ULONGLONG timeout_ = 0;
 
 	public:
@@ -66,19 +67,50 @@ namespace w32oop::ui::dialog::internal {
 			*this = {};
 		}
 	};
-}
-
-namespace w32oop::ui::dialog {
-	class TaskDialog final : public internal::TaskDialogConfigurationCentral {
+	// This class is for internal use only!!
+	class TaskDialogExtRuntimeData {
 	protected:
 		// This class contains runtime state.
 		HWND hwnd = NULL;
 		int nButton_ = 0;
 		int nRadioButton_ = 0;
 		int _temp_checked_radio = 0;
-		BOOL _temp_checked_cb = FALSE;
+		bool _temp_checked_cb = false;
+		bool isClosing = false;
 		BOOL checked_ = FALSE;
 		ULONGLONG _start_time = 0;
+		LONG_PTR unique_id = 0;
+
+	protected:
+		struct {
+			std::function<bool(HWND)> created;
+			std::function<bool(ULONGLONG)> timer;
+			std::function<bool()> help;
+			std::function<bool(int)> buttonClicked;
+			std::function<bool(std::wstring)> link;
+		} callbacks;
+
+	protected:
+		struct Runtime {
+			TASKDIALOGCONFIG c{};
+			struct ButtonsHolder {
+				std::vector<TASKDIALOG_BUTTON> MyButtons, MyButtons2;
+			} buttons;
+			TaskDialog_StrConfigContainer strings;
+			void FixPointers();
+		};
+		struct RuntimeCache {
+			Runtime slot1, slot2;
+			bool currentSlot = false;
+		} RuntimeCache_;
+	};
+}
+
+namespace w32oop::ui::dialog {
+	class TaskDialog final : public internal::TaskDialogConfigurationCentral, public internal::TaskDialogExtRuntimeData {
+	protected:
+		void AssocateSelfWithManaged();
+		void DetachSelfWithManaged();
 
 	public:
 		TaskDialog() {}
@@ -91,8 +123,18 @@ namespace w32oop::ui::dialog {
 
 		TaskDialog(const TaskDialog&) = delete;
 		TaskDialog& operator=(const TaskDialog&) = delete;
-		TaskDialog(TaskDialog&&) = default;
-		TaskDialog& operator=(TaskDialog&&) = default;
+		TaskDialog(TaskDialog&& other) noexcept : internal::TaskDialogExtRuntimeData(std::move(other)) {
+			if (unique_id) AssocateSelfWithManaged();
+		};
+		TaskDialog& operator=(TaskDialog&& other) noexcept {
+			if (this != &other) {
+				if (hwnd) close();
+				if (unique_id) DetachSelfWithManaged();
+				internal::TaskDialogExtRuntimeData::operator=(other);
+				if (unique_id) AssocateSelfWithManaged();
+			}
+			return *this;
+		};
 
 		TaskDialog(const internal::TaskDialogConfigurationCentral& other) : internal::TaskDialogConfigurationCentral(other) {
 			applyInternalFix();
@@ -100,6 +142,7 @@ namespace w32oop::ui::dialog {
 		TaskDialog& operator=(const internal::TaskDialogConfigurationCentral& other) {
 			if (this != &other) {
 				if (hwnd) close();
+				if (unique_id) DetachSelfWithManaged();
 				internal::TaskDialogConfigurationCentral::operator=(other);
 				applyInternalFix();
 			}
@@ -124,6 +167,7 @@ namespace w32oop::ui::dialog {
 			_temp_checked_cb = FALSE;
 			checked_ = FALSE;
 			_start_time = 0;
+			callbacks = {};
 			// runtime should not be reset
 		}
 		
@@ -274,21 +318,17 @@ namespace w32oop::ui::dialog {
 		);
 
 #pragma region Callbacks
-		struct {
-			std::function<bool(ULONGLONG)> timer;
-			std::function<bool()> help;
-			std::function<bool(int)> buttonClicked;
-			std::function<bool(std::wstring)> link;
-		} callbacks;
 	public:
 #define DECLARE_CALLBACK_SETTER(intfName, fieldName) inline TaskDialog& intfName(decltype(callbacks.fieldName) value) { \
 			callbacks.fieldName = value; \
 			return *this; \
 		}
 
-		// callback: return true = normal finish; return false = close dialog
+		// callback: return true = normal continue; return false = close dialog
+		DECLARE_CALLBACK_SETTER(onCreated, created);
+		// callback: return true = normal continue; return false = close dialog
 		DECLARE_CALLBACK_SETTER(onTimer, timer);
-		// callback: return true = normal finish; return false = close dialog
+		// callback: return true = normal continue; return false = close dialog
 		DECLARE_CALLBACK_SETTER(onHelp, help);
 		// callback: return true = close the dialog and return the button id; return false = do not close the dialog (prevent)
 		DECLARE_CALLBACK_SETTER(onButtonClicked, buttonClicked);
@@ -310,19 +350,7 @@ namespace w32oop::ui::dialog {
 #pragma endregion
 
 	protected:
-		struct Runtime {
-			TASKDIALOGCONFIG c{};
-			struct ButtonsHolder {
-				std::vector<TASKDIALOG_BUTTON> MyButtons, MyButtons2;
-			} buttons;
-			StrConfigContainer strings;
-			void FixPointers();
-		};
 		Runtime BuildRuntime();
-		struct RuntimeCache {
-			Runtime slot1, slot2;
-			bool currentSlot = false;
-		} RuntimeCache_;
 		Runtime* AddRuntimeToCache(Runtime data);
 		void RollbackRuntimeCache();
 
