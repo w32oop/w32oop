@@ -96,7 +96,7 @@ protected:
 		// A fully customized dialog: custom buttons, radio buttons, a
 		// verification checkbox, a footer and the shield icon.
 		btnCustom.onClick([this](EventData&) {
-			TaskDialog dlg;
+			TaskDialog dlg, dlg2;
 			// Both declarative and imperative are supported!
 			auto hyperlinkHandler = [&dlg](std::wstring link) -> bool {
 				if (link == L"update1") dlg.title(L"New title").content(L"New contents are here now!\nDo "
@@ -112,23 +112,76 @@ protected:
 						L"event handlers will not be copied! You need to manually re-configure them "
 						L"otherwise will like this example").show();
 				}
+				else if (link == L"updicon") {
+					dlg.update_icon(TD_INFORMATION_ICON);
+					dlg.update_footer_icon(TD_WARNING_ICON);
+				}
+				else if (link == L"testevt") {
+					TaskDialog d;
+					d.owner(dlg.get_window_handle()).title(L"Test Event Callbacks")
+						.icon(TaskDialog::Icon::Information)
+						.content(L"You will be unable to close unless you read agreement!\n"
+							L"<a href=\"read\">Read agreement</a>\n")
+						.extra_content(L"You can <a href=\"x\">Click me</a> to force close!\nA lot of"
+							L" text is here.\ntext...\ntext text...\ntext text text......")
+						.checkbox_text(L"I don't agree the agreement")
+						.default_checked()
+						.common_buttons(TDCBF_CANCEL_BUTTON)
+						.add_button({ 0x101, L"Continue", {
+							.checkbox_require_not_checked = true,
+							.require_radio_button_id = 0x201
+						} })
+						.add_radio_button({ 0x201, L"I have viewed the agreement", { .disabled = true } })
+						.add_radio_button({ 0x202, L"I have not viewed the agreement" })
+						.default_radio_button(0x202)
+						.onButtonClicked([&d](int id) {
+							if (id == 0x101) return true;
+							dialog::alert(d.get_window_handle(), L"You are clicking " + std::to_wstring(id));
+							return false;
+						})
+						.onCheckboxChecked([&d](bool checked) {
+							if (!checked) {
+								dialog::alert(d.get_window_handle(), L"I am angry! You did not "
+									"view the agreement! :(", L"Angry!", TD_ERROR_ICON);
+								return false;
+							}
+							return true;
+						})
+						.onExpandedOrCollapsed([&d](bool expanded) {
+							d.set_radio_button_attributes(0x201, { .disabled = !expanded });
+							return true;
+						})
+						.onHyperlink([&d](std::wstring link) -> bool {
+							if (link == L"x") {
+								d.close();
+							}
+							if (link == L"read") {
+								if (dialog::confirm(d.get_window_handle(), L"Here is the agreement content"))
+									d.onCheckboxChecked(nullptr).check_checkbox(false);
+							}
+							return true;
+						})
+						.show();
+					dialog::alert(NULL, L"Result: " + std::to_wstring(d.nButton()));
+				}
 				else dialog::alert(dlg.get_window_handle(), L"You clicked: " + link);
 				return true;
 			};
-			dlg.owner(hwnd)
+			dlg2.owner(hwnd)
 				.title(L"Custom TaskDialog")
-				.instruction(L"Timeout: 15000")
+				.instruction(L"Timeout: 60000")
 				.content(L"You can put contents here. And <a href=\"link1\">links</a> supported.")
 				.footer(L"Footer text")
 				.footer_icon(IDI_INFORMATION)
 				.extra_content(L"This is the details text. You can even <a href=\"update1\">update texts</a>"
 					L" programmatically.\n<A href=\"enable1\">Click me to enable radio two</a>\nOr <a href=\""
-					L"enable2\">disable OK button</a>\n<a href=\"copyme!\">Copy a TaskDialog</a>")
+					L"enable2\">disable OK button</a>\n<a href=\"copyme!\">Copy a TaskDialog</a>\nYou can also:"
+					L"\n<a href=\"testevt\">Test Event Callbacks</a>\n<a href=\"updicon\">Update Icon</a>")
 				.checkbox_text(L"Check me to continue")
 				.icon(TaskDialog::Icon::Shield)
 				.closable()
 				.common_buttons(TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON)
-				.add_button({ 101, L"Next Page", { .elevation_required = true, .checkbox_required = true } })
+				.add_button({ 101, L"Next Page", { .elevation_icon = true, .checkbox_required = true } })
 				.add_button({ 102, L"Option B", { .require_radio_button_id = 202 } }) // declarative
 				.add_radio_button({ 201, L"Radio one" })
 				.add_radio_button({ 202, L"Radio two (check this to use option B)", { .disabled = true } })
@@ -137,9 +190,10 @@ protected:
 				.use_command_links()
 				.default_expanded()
 				.default_checked()
-				.timeout(15000)
+				.timeout(60000)
 				.onHyperlink(hyperlinkHandler)
 				.onCreated([](HWND hwnd2) { return dialog::confirm(hwnd2, L"Dialog created! Continue?"); })
+				.onHelp([&dlg]() { dialog::alert(dlg.get_window_handle(), L"This is help!"); return true; })
 				.onButtonClicked([&dlg, &hyperlinkHandler](int btnId) -> bool {
 					if (btnId != 101) return true;
 					dlg.prepare_navigate()
@@ -148,7 +202,9 @@ protected:
 							L"\">links</a> present in the extra content slot\nYou can put many content here")
 						.footer(L"You can <a href=\"copyme!\">Copy a TaskDialog</a> now and see it is different")
 						.closable().size_to_content().set_buttons({})
-						.add_button({ 103,L"Next",{.elevation_required = true} })
+						.add_button({ 103, L"Next", { .elevation_icon = true, .checkbox_required = true } })
+						.checkbox_text(L"Please check me")
+						.default_checked(rand() % 2)
 						.common_buttons(TDCBF_CANCEL_BUTTON)
 						.default_button(103)
 						.timeout(20000)
@@ -159,11 +215,13 @@ protected:
 								.title(L"Final Page")
 								.instruction(L"This is the final step")
 								.content(L"Final content")
+								.closable()
 								.navigate();
 							return false;
 						}).navigate();
 					return false;
 				});
+			dlg = std::move(dlg2);
 
 			if (!dlg.show()) {
 				setStatus(L"custom: show() failed, GetLastError()="

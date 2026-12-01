@@ -1079,11 +1079,13 @@ public:
 		if (ancestor == hwnd || ancestor == GetDesktopWindow()) ancestor = NULL;
 		BOOL previousState = ancestor && IsWindowEnabled(ancestor);
 		if (modal && ancestor) EnableWindow(ancestor, FALSE);
+		util::RAIIHelper _reenable([modal, ancestor, previousState] {
+			if (modal && ancestor) {
+				EnableWindow(ancestor, previousState);
+				SetForegroundWindow(ancestor);
+			}
+		});
 		run(this);
-		if (modal && ancestor) {
-			EnableWindow(ancestor, previousState);
-			SetForegroundWindow(ancestor);
-		}
 
 		if (rejected) return std::nullopt;
 		if constexpr (std::same_as<value_type, std::wstring>) return getText();

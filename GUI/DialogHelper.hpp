@@ -42,8 +42,9 @@ namespace w32oop::ui::dialog::internal {
 			std::wstring text;
 			struct ButtonAttributes {
 				bool disabled = false; // set to true to completely disable. If you dynamically changed this, please updateButtonState
-				bool elevation_required = false; // this is just a ui style; we never use this to enable or disable button
+				bool elevation_icon = false; // this is just a ui style; we never use this to enable or disable button
 				bool checkbox_required = false;
+				bool checkbox_require_not_checked = false; // set both required and require not checked will be ignored
 				int require_radio_button_id = 0;
 			} attributes;
 		};
@@ -84,9 +85,13 @@ namespace w32oop::ui::dialog::internal {
 	protected:
 		struct {
 			std::function<bool(HWND)> created;
+			std::function<bool(HWND)> navigated;
 			std::function<bool(ULONGLONG)> timer;
 			std::function<bool()> help;
 			std::function<bool(int)> buttonClicked;
+			std::function<bool(bool)> checkboxChecked;
+			std::function<bool(int)> radioChecked;
+			std::function<bool(bool)> expandorcollapse;
 			std::function<bool(std::wstring)> link;
 		} callbacks;
 
@@ -123,13 +128,14 @@ namespace w32oop::ui::dialog {
 
 		TaskDialog(const TaskDialog&) = delete;
 		TaskDialog& operator=(const TaskDialog&) = delete;
-		TaskDialog(TaskDialog&& other) noexcept : internal::TaskDialogExtRuntimeData(std::move(other)) {
+		TaskDialog(TaskDialog&& other) noexcept : internal::TaskDialogConfigurationCentral(std::move(other)), internal::TaskDialogExtRuntimeData(std::move(other)) {
 			if (unique_id) AssocateSelfWithManaged();
 		};
 		TaskDialog& operator=(TaskDialog&& other) noexcept {
 			if (this != &other) {
 				if (hwnd) close();
 				if (unique_id) DetachSelfWithManaged();
+				internal::TaskDialogConfigurationCentral::operator=(other);
 				internal::TaskDialogExtRuntimeData::operator=(other);
 				if (unique_id) AssocateSelfWithManaged();
 			}
@@ -317,6 +323,11 @@ namespace w32oop::ui::dialog {
 			_In_ WPARAM wParam, _In_ LPARAM lParam
 		);
 
+		inline void firstStartup_InitState() {
+			if (config.dwFlags & TDF_VERIFICATION_FLAG_CHECKED) _temp_checked_cb = true;
+			if (config.nDefaultRadioButton) _temp_checked_radio = config.nDefaultRadioButton;
+		}
+
 #pragma region Callbacks
 	public:
 #define DECLARE_CALLBACK_SETTER(intfName, fieldName) inline TaskDialog& intfName(decltype(callbacks.fieldName) value) { \
@@ -325,13 +336,26 @@ namespace w32oop::ui::dialog {
 		}
 
 		// callback: return true = normal continue; return false = close dialog
+		// arg: HWND: the window handle
 		DECLARE_CALLBACK_SETTER(onCreated, created);
 		// callback: return true = normal continue; return false = close dialog
+		// arg: The time cost (milliseconds)
 		DECLARE_CALLBACK_SETTER(onTimer, timer);
 		// callback: return true = normal continue; return false = close dialog
+		// arg: no arg
 		DECLARE_CALLBACK_SETTER(onHelp, help);
 		// callback: return true = close the dialog and return the button id; return false = do not close the dialog (prevent)
+		// arg: clicked button id
 		DECLARE_CALLBACK_SETTER(onButtonClicked, buttonClicked);
+		// callback: return true = normal continue; return false = rollback checkbox state
+		// arg: the new checked state
+		DECLARE_CALLBACK_SETTER(onCheckboxChecked, checkboxChecked);
+		// callback: return true = normal continue; return false = rollback radio state
+		// arg: the id of the new radio button checked
+		DECLARE_CALLBACK_SETTER(onRadioChecked, radioChecked);
+		// callback: return true = normal continue; return false = normal continue
+		// arg: true if expanded
+		DECLARE_CALLBACK_SETTER(onExpandedOrCollapsed, expandorcollapse);
 
 		// set hyperlink handler and automatically enable hyperlink processing
 		// callback: return true = normal finish; return false = close dialog
@@ -378,14 +402,35 @@ namespace w32oop::ui::dialog {
 		// click a radio button
 		bool click_radio_button(int btnId);
 		// click checkbox
-		bool click_checkbox(bool check = true, bool focus = false);
+		bool check_checkbox(bool check = true, bool focus = false);
 		// enable or disable a button.
 		inline bool set_button_enabled(int btnId, bool enabled = true) {
 			return send(TDM_ENABLE_BUTTON, (WPARAM)btnId, enabled ? 1 : 0);
 		}
 		// enable or disable a radio button.
+		// Not recommended to manually call for **your** buttons -- in this case please use `disabled` attribute
+		// However if you want to control the common buttons you have to use this.
 		inline bool set_radio_button_enabled(int btnId, bool enabled = true) {
 			return send(TDM_ENABLE_RADIO_BUTTON, (WPARAM)btnId, enabled ? 1 : 0);
+		}
+		// update icon.
+		// Important: The arg type must same as what was used to create the dialog
+		// if you created the dialog with a HICON, you cannot updateIcon with PCWSTR
+		// to learn more please view https://learn.microsoft.com/zh-cn/windows/win32/controls/tdm-update-icon
+		inline bool update_icon(PCWSTR value) {
+			return send(TDM_UPDATE_ICON, TDIE_ICON_MAIN, (LPARAM)value);
+		}
+		// Important: The arg type must same as what was used to create the dialog
+		// if you created the dialog with a PCWSTR, you cannot updateIcon with HICON
+		inline bool update_icon(HICON value) {
+			return send(TDM_UPDATE_ICON, TDIE_ICON_MAIN, (LPARAM)value);
+		}
+		// update footer icon. the rules are same as @update_icon.
+		inline bool update_footer_icon(PCWSTR value) {
+			return send(TDM_UPDATE_ICON, TDIE_ICON_FOOTER, (LPARAM)value);
+		}
+		inline bool update_footer_icon(HICON value) {
+			return send(TDM_UPDATE_ICON, TDIE_ICON_FOOTER, (LPARAM)value);
 		}
 		// update button state
 		void updateButtonState();

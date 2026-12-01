@@ -109,6 +109,7 @@ public:
 		Option_EnableGlobalHotkey,
 		Option_QuitWhenWindowAllClosed,
 		Option_DisableFrameworkDpiVirtualization,
+		Option_DisableFrameworkFocusManagement,
 		Option_Count,
 	};
 	using msg_t = ULONGLONG;
@@ -286,7 +287,9 @@ public:
 	Window(const Window&) = delete;
 	Window& operator=(const Window&) = delete;
 
+	// Important: Do NOT move a alive window, otherwise unexpected bad things will happen!
 	Window(Window&& other) noexcept;
+	// Important: Do NOT move a alive window, otherwise unexpected bad things will happen!
 	Window& operator=(Window&& other) noexcept;
 
 	virtual operator HWND() const final {
@@ -547,6 +550,9 @@ private:
 	std::vector<PVOID> __invokeLaterList;
 
 protected:
+	HWND lastFocusedChild_ = NULL;
+
+protected:
 	// 注册事件处理器。处理器的注册与移除必须在创建窗口的同一个线程中进行。
 	virtual void addEventListener(msg_t msg, std::function<void(EventData&)> handler) final;
 	// 移除事件处理器。处理器的注册与移除必须在创建窗口的同一个线程中进行。
@@ -664,7 +670,7 @@ public:
 #define w32oop_ui_window_move_object(memberName, otherName) this->memberName = std::move(otherName.memberName)
 #define w32oop_ui_window_move_ctor_super(ParentClass, otherName) ParentClass(std::move(otherName))
 #define w32oop_ui_window_move_ctor_object(memberName, otherName) memberName(std::move(otherName.memberName))
-#define w32oop_ui_window_move_value(memberName, otherName) { this->memberName = otherName.memberName; otherName.memberName = decltype(otherName.memberName){}; }
+#define w32oop_ui_window_move_value(memberName, otherName) { this->memberName = otherName.memberName; otherName.memberName = {}; }
 #define w32oop_ui_window_move_assignment_end() return *this
 #define w32oop_ui_window_move_assignment_start(otherName) if (this == &otherName) w32oop_ui_window_move_assignment_end()
 

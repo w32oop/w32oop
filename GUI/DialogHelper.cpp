@@ -20,13 +20,16 @@ namespace {
 }
 
 void w32oop::ui::dialog::TaskDialog::AssocateSelfWithManaged() {
-	util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
-	managed.insert_or_assign(unique_id, this);
+	if (unique_id) {
+		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
+		managed.insert_or_assign(unique_id, this);
+	}
 }
 
 void w32oop::ui::dialog::TaskDialog::DetachSelfWithManaged() {
 	util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
 	managed.erase(unique_id);
+	unique_id = 0;
 }
 
 HRESULT w32oop::ui::dialog::TaskDialog::StaticCallback(
@@ -53,8 +56,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		this->hwnd = hWnd;
 		break;
 	case TDN_CREATED:
-		if (config.dwFlags & TDF_VERIFICATION_FLAG_CHECKED) _temp_checked_cb = true;
-		if (config.nDefaultRadioButton) _temp_checked_radio = config.nDefaultRadioButton;
+		firstStartup_InitState();
 		updateButtonState();
 		if (callbacks.created) if (!callbacks.created(hWnd)) {
 			close();
@@ -63,10 +65,16 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		break;
 	case TDN_NAVIGATED:
 		// fix dialog buttons (only custom buttons support elev status)
+		firstStartup_InitState();
 		updateButtonState();
+		if (callbacks.navigated) if (!callbacks.navigated(hWnd)) {
+			close();
+			break;
+		}
 		break;
 	case TDN_DESTROYED:
 		this->hwnd = NULL;
+		this->isClosing = false;
 		break;
 	case TDN_TIMER: {
 		ULONGLONG cost = nowms() - _start_time;
@@ -85,15 +93,28 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		if (callbacks.link) if (!callbacks.link(std::wstring((LPCWSTR)(LPVOID)lParam))) close();
 		break;
 	case TDN_BUTTON_CLICKED:
+		if (isClosing) break;
 		if (callbacks.buttonClicked) if (!callbacks.buttonClicked((int)wParam)) return S_FALSE;
 		break;
 	case TDN_VERIFICATION_CLICKED:
-		_temp_checked_cb = bool(wParam) ? true : false;
+		_temp_checked_cb = bool(wParam);
 		updateButtonState();
+		if (callbacks.checkboxChecked) if (!callbacks.checkboxChecked(_temp_checked_cb))
+			check_checkbox(!bool(wParam), true);
 		break;
 	case TDN_RADIO_BUTTON_CLICKED:
-		_temp_checked_radio = int(wParam);
-		updateButtonState();
+		do {
+			int prev = _temp_checked_radio;
+			_temp_checked_radio = int(wParam);
+			updateButtonState();
+			if (callbacks.radioChecked) if (!callbacks.radioChecked(_temp_checked_radio)) {
+				click_radio_button(prev);
+			}
+		} while (0);
+		break;
+	case TDN_EXPANDO_BUTTON_CLICKED:
+		// we cannot expand or collapse dynamically
+		if (callbacks.expandorcollapse) callbacks.expandorcollapse(bool(wParam));
 		break;
 	default:
 		break;
@@ -261,7 +282,12 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 		managed.insert(std::make_pair(local_id, this));
 	}
 	runtime->c.lpCallbackData = local_id;
-	auto res = TaskDialogIndirect(&runtime->c, &nButton_, &nRadioButton_, &checked_);
+	_temp_checked_radio = 0;
+	_temp_checked_cb = false;
+	isClosing = false;
+	int nButtonTemp = 0, nRadioTemp = 0;
+	BOOL checkedTemp = FALSE;
+	auto res = TaskDialogIndirect(&runtime->c, &nButtonTemp, &nRadioTemp, &checkedTemp);
 	decltype(this) newThis = nullptr;
 	try {
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
@@ -269,9 +295,13 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	}
 	catch (...) {}
 	if (!newThis) newThis = this;
-	newThis->unique_id = 0;
 	{
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
+		newThis->unique_id = 0;
+		newThis->isClosing = false;
+		newThis->nButton_ = nButtonTemp;
+		newThis->nRadioButton_ = nRadioTemp;
+		newThis->checked_ = checkedTemp;
 		managed.erase(local_id);
 	}
 	if (res == S_OK) return true;
@@ -305,13 +335,16 @@ bool w32oop::ui::dialog::TaskDialog::click_radio_button(int btnId) {
 	return send(TDM_CLICK_RADIO_BUTTON, (WPARAM)btnId, 0);
 }
 
-bool w32oop::ui::dialog::TaskDialog::click_checkbox(bool check, bool focus) {
+bool w32oop::ui::dialog::TaskDialog::check_checkbox(bool check, bool focus) {
 	return send(TDM_CLICK_VERIFICATION, check ? 1 : 0, focus ? 1 : 0);
 }
 
 bool w32oop::ui::dialog::TaskDialog::shouldEnableButton(const Button& btn) const {
 	if (btn.attributes.disabled) return false;
-	if (btn.attributes.checkbox_required && !is_checkbox_checked()) return false;
+	if (!(btn.attributes.checkbox_required && btn.attributes.checkbox_require_not_checked)) {
+		if (btn.attributes.checkbox_required && !is_checkbox_checked()) return false;
+		if (btn.attributes.checkbox_require_not_checked && is_checkbox_checked()) return false;
+	}
 	if (btn.attributes.require_radio_button_id &&
 		current_checked_radio_button() != btn.attributes.require_radio_button_id) return false;
 	return true;
@@ -321,7 +354,7 @@ void w32oop::ui::dialog::TaskDialog::updateButtonState() {
 	for (const auto& i : buttons) {
 		set_button_enabled(i.id, shouldEnableButton(i));
 		send(TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE, (WPARAM)i.id,
-			i.attributes.elevation_required ? 1 : 0);
+			i.attributes.elevation_icon ? 1 : 0);
 	}
 	for (const auto& i : radio_buttons) {
 		set_radio_button_enabled(i.id, shouldEnableButton(i));
@@ -333,6 +366,7 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTim
 	// isTimeout = Yes: Default button will be tried first.
 	// Otherwise: Cancel button will be tried first (just like the user click close button)
 	if (!hwnd) throw exceptions::task_dialog_not_created_exception();
+	isClosing = true;
 	// find a suitable button
 	bool defBtnOk = false;
 	Button* defBtn = nullptr;

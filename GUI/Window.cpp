@@ -279,6 +279,7 @@ Window::Window() {
 }
 
 #define WINDOW_PROCESS_OBJECT_MEMBERS(use) \
+use(window_font, other), \
 use(class_name_, other), \
 use(__message_router, other), \
 use(__invokeLaterList, other)
@@ -288,12 +289,14 @@ w32oop_ui_window_move_value(hwnd, other); \
 w32oop_ui_window_move_value(old_wndproc, other); \
 w32oop_ui_window_move_value(_owner, other); \
 w32oop_ui_window_move_value(setup_info, other); \
+w32oop_ui_window_move_value(_MyLayoutManager, other); \
 w32oop_ui_window_move_value(_created, other); \
 w32oop_ui_window_move_value(is_main_window, other); \
 w32oop_ui_window_move_value(_is_compositioning, other); \
 w32oop_ui_window_move_value(_disable_framework_dpi_virtualization_for_this_window, other); \
 w32oop_ui_window_move_value(_dpi_scale_factor, other); \
 w32oop_ui_window_move_value(user, other); \
+w32oop_ui_window_move_value(lastFocusedChild_, other); \
 
 Window::Window(Window&& other) noexcept : w32Window(),
 WINDOW_PROCESS_OBJECT_MEMBERS(w32oop_ui_window_move_ctor_object)
@@ -303,23 +306,31 @@ WINDOW_PROCESS_OBJECT_MEMBERS(w32oop_ui_window_move_ctor_object)
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
 		managed[hwnd] = this;
 	}
+	if (_MyLayoutManager) _MyLayoutManager->attach(this);
 }
 Window& Window::operator=(Window&& other) noexcept {
 	w32oop_ui_window_move_assignment_start(other);
 
-	if (setup_info) delete setup_info;
-	if (hwnd) {
-		destroy();
-	}
+	try {
+		if (setup_info) delete setup_info;
+		if (_MyLayoutManager) { _MyLayoutManager->detach(); _MyLayoutManager = nullptr; }
+		if (hwnd) {
+			destroy();
+		}
 
-	WINDOW_PROCESS_OBJECT_MEMBERS(w32oop_ui_window_move_object);
-	WINDOW_PROCESS_VALUE_MEMBERS();
+		WINDOW_PROCESS_OBJECT_MEMBERS(w32oop_ui_window_move_object);
+		WINDOW_PROCESS_VALUE_MEMBERS();
 
-	// 更新窗口的用户数据指针
-	if (hwnd) {
-		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
-		managed[hwnd] = this;
+		// 更新窗口的用户数据指针
+		if (hwnd) {
+			SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
+			managed[hwnd] = this;
+		}
+
+		// 后处理
+		if (_MyLayoutManager) _MyLayoutManager->attach(this);
 	}
+	catch (...) {}
 
 	w32oop_ui_window_move_assignment_end();
 }
@@ -770,6 +781,27 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	case WM_IME_ENDCOMPOSITION:
 		invokeLater([](Window* w, EventData&) { w->_is_compositioning = false; });
 		if (has_managed_parent()) parent()._MyInternalWndProc(msg, wParam, lParam); // forward to parent
+		break;
+
+	case WM_ACTIVATE:
+		// focus management
+		if (get_global_option(Option_DisableFrameworkFocusManagement)) break;
+		if (wParam == WA_INACTIVE) {
+			HWND mCurrentFocus = GetFocus();
+			if (mCurrentFocus && IsWindow(mCurrentFocus) && IsChild(hwnd, mCurrentFocus)) {
+				lastFocusedChild_ = mCurrentFocus;
+			}
+		}
+		break;
+	case WM_SETFOCUS:
+		if (get_global_option(Option_DisableFrameworkFocusManagement)) break;
+		if (lastFocusedChild_) {
+			if (lastFocusedChild_ && IsWindow(lastFocusedChild_)) {
+				OutputDebugStringW(format(L"hwnd:{}", (PVOID)lastFocusedChild_).c_str());
+				SetFocus(lastFocusedChild_);
+			}
+			lastFocusedChild_ = NULL;
+		}
 		break;
 
 	default:
