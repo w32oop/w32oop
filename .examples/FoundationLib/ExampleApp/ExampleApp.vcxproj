@@ -239,7 +239,6 @@
     <ClInclude Include="ListViewExample.hpp" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SimpleListViewExample.hpp" />
-    <ClInclude Include="TableViewExample.hpp" />
     <ClInclude Include="StaticExample.hpp" />
     <ClInclude Include="StaticExExample.hpp" />
     <ClInclude Include="CheckBoxExample.hpp" />

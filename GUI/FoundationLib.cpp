@@ -603,6 +603,10 @@ void w32oop::ui::foundation::ListView::full_row_select(bool enable) {
 	extended_view_style(styles);
 }
 
+void w32oop::ui::foundation::ListView::onAction(CEventHandler handler) {
+	onActionHandler = std::move(handler);
+}
+
 void w32oop::ui::foundation::ListView::onClick(CEventHandler handler) {
 	onClickHandler = std::move(handler);
 }
@@ -729,6 +733,13 @@ void w32oop::ui::foundation::ListView::handle_LVM_GETISEARCHSTRING(EventData& ev
 	}
 }
 
+void w32oop::ui::foundation::ListView::handle_WM_GETDLGCODE(EventData& ev) {
+	if (onActionHandler && ev.wParam == VK_RETURN) {
+		ev.preventDefault();
+		ev.returnValue(DLGC_WANTMESSAGE);
+	}
+}
+
 void w32oop::ui::foundation::ListView::register_notification(msg_t code, CEventHandler* handler) {
 	addEventListener(code + WINDOW_NOTIFICATION_CODES, [this, handler](EventData& ev) {
 		if (ev.hwnd != hwnd || !ev.is_notification() || !handler || !*handler) return;
@@ -806,6 +817,7 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	// self messages
 	WINDOW_add_handler(LVM_GETISEARCHSTRINGW, handle_LVM_GETISEARCHSTRING);
 	WINDOW_add_handler(LVM_GETISEARCHSTRINGA, handle_LVM_GETISEARCHSTRING);
+	WINDOW_add_handler(WM_GETDLGCODE, handle_WM_GETDLGCODE);
 	// User-facing notifications.
 	register_notification(NM_CLICK, &onClickHandler);
 	register_notification(NM_DBLCLK, &onDblclickHandler);
@@ -819,6 +831,20 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	register_notification(LVN_KEYDOWN, &onKeyDownHandler);
 	register_notification(LVN_COLUMNCLICK, &onColumnClickHandler);
 	register_notification(LVN_COLUMNDROPDOWN, &onColumnDropdownHandler);
+	// onAction
+	addEventListener(NM_CLICK + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
+		if (ev.hwnd != hwnd || !ev.is_notification()) return;
+		if (single_click_open_) if (onActionHandler) onActionHandler(ev);
+	});
+	addEventListener(NM_DBLCLK + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
+		if (ev.hwnd != hwnd || !ev.is_notification()) return;
+		if (!single_click_open_) if (onActionHandler) onActionHandler(ev);
+	});
+	addEventListener(LVN_KEYDOWN + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
+		if (ev.hwnd != hwnd || !ev.is_notification()) return;
+		LV_KEYDOWN* pLvKey = (LV_KEYDOWN*)ev.lParam;
+		if (pLvKey->wVKey == VK_RETURN) if (onActionHandler) onActionHandler(ev);
+	});
 }
 
 void w32oop::ui::foundation::SimpleListView::install_default_handlers() {

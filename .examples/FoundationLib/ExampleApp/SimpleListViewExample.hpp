@@ -101,6 +101,9 @@ protected:
 		list.onDblclick([this](EventData&) {
 			updateInfo(L"Double-clicked.");
 		});
+		list.onAction([this](EventData&) {
+			alert(L"Action!!");
+		});
 		list.onChanged([this](EventData&) {
 			updateInfo(L"Selection changed.");
 		});

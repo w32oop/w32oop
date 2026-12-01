@@ -78,9 +78,12 @@ protected:
 			.width(ConstraintLayout::MATCH_CONSTRAINT).height(ConstraintLayout::MATCH_CONSTRAINT)
 			.marginStart(0).marginEnd(0).marginTop(10).marginBottom(0);
 
-		list.onActivated([this](EventData& event) {
-			const auto* activation = reinterpret_cast<const NMITEMACTIVATE*>(event.lParam);
-			const int selected = activation ? activation->iItem : -1;
+		list.onAction([this](EventData& event) {
+			const int selected = event.message == LVN_KEYDOWN + WINDOW_NOTIFICATION_CODES
+				? list.get_selected_item()
+				: event.lParam
+					? reinterpret_cast<const NMITEMACTIVATE*>(event.lParam)->iItem
+					: -1;
 			if (selected < 0 || static_cast<size_t>(selected) >= entries.size()) return;
 			openEntry(entries[static_cast<size_t>(selected)]);
 		});

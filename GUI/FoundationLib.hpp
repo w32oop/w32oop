@@ -706,6 +706,7 @@ public:
 		w32oop_ui_window_move_ctor_object(itemProvider, other),
 		w32oop_ui_window_move_ctor_object(findHandler, other),
 		w32oop_ui_window_move_ctor_object(cellCache, other),
+		w32oop_ui_window_move_ctor_object(onActionHandler, other),
 		w32oop_ui_window_move_ctor_object(onClickHandler, other),
 		w32oop_ui_window_move_ctor_object(onDblclickHandler, other),
 		w32oop_ui_window_move_ctor_object(onRightClickHandler, other),
@@ -719,13 +720,16 @@ public:
 		w32oop_ui_window_move_ctor_object(onKeyDownHandler, other),
 		w32oop_ui_window_move_ctor_object(onColumnClickHandler, other),
 		w32oop_ui_window_move_ctor_object(onColumnDropdownHandler, other) {
+		w32oop_ui_window_move_value(single_click_open_, other);
 	}
 	ListView& operator=(ListView&& other) noexcept {
 		w32oop_ui_window_move_assignment_start(other);
 		w32oop_ui_window_move_super(BaseSystemWindow, other);
+		w32oop_ui_window_move_value(single_click_open_, other);
 		w32oop_ui_window_move_object(itemProvider, other);
 		w32oop_ui_window_move_object(findHandler, other);
 		w32oop_ui_window_move_object(cellCache, other);
+		w32oop_ui_window_move_object(onActionHandler, other);
 		w32oop_ui_window_move_object(onClickHandler, other);
 		w32oop_ui_window_move_object(onDblclickHandler, other);
 		w32oop_ui_window_move_object(onRightClickHandler, other);
@@ -748,6 +752,8 @@ protected:
 		return WC_LISTVIEWW;
 	}
 	virtual void setup_event_handlers() override;
+
+	bool single_click_open_ = false;
 
 public:
 	// View mode
@@ -776,6 +782,8 @@ public:
 	// Selection and scrolling
 	bool multiple() const;
 	void multiple(bool enable);
+	inline constexpr bool single_click_open() const noexcept { return single_click_open_; }
+	inline void single_click_open(bool value) noexcept { single_click_open_ = value; }
 	int get_selected_item() const;
 	std::vector<int> get_selected_items() const;
 	int selection_count() const;
@@ -804,6 +812,7 @@ public:
 
 	// Notifications. Each handler receives the usual EventData; for
 	// onChanging, call ev.returnValue(TRUE) to veto the change.
+	void onAction(CEventHandler handler);
 	void onClick(CEventHandler handler);
 	void onDblclick(CEventHandler handler);
 	void onRightClick(CEventHandler handler);
@@ -838,6 +847,7 @@ private:
 	// got from LVN_GETDISPINFO until it paints, so the text must not be reused
 	// for another cell.
 	std::unordered_map<unsigned long long, std::wstring> cellCache;
+	CEventHandler onActionHandler;
 	CEventHandler onClickHandler;
 	CEventHandler onDblclickHandler;
 	CEventHandler onRightClickHandler;
@@ -860,6 +870,7 @@ private:
 	void handleContextMenuNotification(EventData& ev);
 	// self events
 	void handle_LVM_GETISEARCHSTRING(EventData& ev);
+	void handle_WM_GETDLGCODE(EventData& ev);
 	// physicalClientPos is the raw Win32 client-area point: it is used for
 	// hit-testing and kept verbatim in realPos, while the returned info
 	// also carries logical coordinates.

@@ -235,9 +235,6 @@
     <ClInclude Include="SimpleListViewExample.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
-    <ClInclude Include="TableViewExample.hpp">
-      <Filter>头文件</Filter>
-    </ClInclude>
     <ClInclude Include="AboutView.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
