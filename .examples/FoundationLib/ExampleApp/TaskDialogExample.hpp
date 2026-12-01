@@ -162,6 +162,7 @@ protected:
 							return true;
 						})
 						.show();
+					d.ensureClosed();
 					dialog::alert(NULL, L"Result: " + std::to_wstring(d.nButton()));
 				}
 				else dialog::alert(dlg.get_window_handle(), L"You clicked: " + link);

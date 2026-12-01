@@ -77,6 +77,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		this->hwnd = NULL;
 		this->isClosing = false;
 		this->ignoreCallbacks = false;
+		this->evtDestroyed.set();
 		break;
 	case TDN_TIMER: {
 		ULONGLONG cost = nowms() - _start_time;
@@ -297,6 +298,7 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	_temp_checked_cb = false;
 	isClosing = false;
 	ignoreCallbacks = false;
+	evtDestroyed.reset();
 	int nButtonTemp = 0, nRadioTemp = 0;
 	BOOL checkedTemp = FALSE;
 	auto res = TaskDialogIndirect(&runtime->c, &nButtonTemp, &nRadioTemp, &checkedTemp);
@@ -422,9 +424,17 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTim
 				click_button(btn);
 			}
 	}
-	// to prevent if it is not closed
-	click_button(IDCANCEL);
 	return *this;
+}
+
+void w32oop::ui::dialog::TaskDialog::waitForClosed() const {
+	if (!hwnd) throw exceptions::task_dialog_not_created_exception();
+	// make sure the dialog to die. It is no use to just pump some messages
+	// [EndDialog does not destroy the dialog box immediately.]
+	// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enddialog?utm_source=chatgpt.com
+	// so we use an event
+	SendMessageW(hwnd, WM_NULL, 0, 0);
+	evtDestroyed.wait();
 }
 
 

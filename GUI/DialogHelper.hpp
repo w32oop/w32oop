@@ -10,6 +10,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #endif
 
 #include "./def.hpp"
+#include "../Concurrency/EventObject.hpp"
 
 
 namespace w32oop::ui::dialog::internal {
@@ -72,7 +73,7 @@ namespace w32oop::ui::dialog::internal {
 	class TaskDialogExtRuntimeData {
 	protected:
 		// This class contains runtime state.
-		HWND hwnd = NULL;
+		volatile HWND hwnd = NULL;
 		int nButton_ = 0;
 		int nRadioButton_ = 0;
 		int _temp_checked_radio = 0;
@@ -109,6 +110,8 @@ namespace w32oop::ui::dialog::internal {
 			Runtime slot1, slot2;
 			bool currentSlot = false;
 		} RuntimeCache_;
+
+		concurrency::EventObject evtDestroyed;
 	};
 }
 
@@ -138,9 +141,8 @@ namespace w32oop::ui::dialog {
 				if (unique_id) DetachSelfWithManaged();
 				internal::TaskDialogConfigurationCentral::operator=(std::move(other));
 				internal::TaskDialogExtRuntimeData::operator=(std::move(other));
+				*((internal::TaskDialogExtRuntimeData*)&other) = {}; // so we do not get stack overflow
 				if (unique_id) AssocateSelfWithManaged();
-				// other is just rubbish, we dont need care.
-				// DO NOT write this: other = {}
 			}
 			return *this;
 		};
@@ -457,7 +459,17 @@ namespace w32oop::ui::dialog {
 			return _temp_checked_radio;
 		}
 		// close the dialog using its default button
+		// after call this the dialog will be closed as soon as possible,
+		// but must after a return from a dialog callback. so dont expect
+		// it to close entirely; to make sure closed use waitForClosed or ensureClosed
 		TaskDialog& close(bool isTimeout = false);
+		// wait for an alive dialog to be closed. the dialog must be alive.
+		// NEVER call this during processing event; otherwise deadlock will occur!
+		void waitForClosed() const;
+		// make sure the dialog is closed.
+		inline void ensureClosed() const {
+			if (hwnd) waitForClosed();
+		}
 		// DO NOT try to send control messages directly to the window!
 		inline HWND get_window_handle() { return hwnd; }
 
