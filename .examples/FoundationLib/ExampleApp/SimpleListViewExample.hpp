@@ -225,7 +225,7 @@ protected:
 		Menu menu(std::vector<MenuItem>{
 			MenuItem(L"Copy cell (not selected)", 1, [this, item, cell] {
 				try {
-					Clipboard::openSession(hwnd).setText(list.get_cell(item, cell));
+					ClipboardSession(hwnd).setText(list.get_cell(item, cell));
 					updateInfo(L"Copied");
 				}
 				catch (std::exception& exc) {
@@ -248,7 +248,7 @@ protected:
 				const int index = item + 1;
 				try {
 					list.insert_row(index, SimpleListView::Row{ .cells = {
-						Clipboard::openSession(hwnd).getText().value_or(L"No text in clipboard"),
+						ClipboardSession(hwnd).getText().value_or(L"No text in clipboard"),
 						std::to_wstring(static_cast<long long>(index) * index),
 						(index % 2) ? L"odd" : L"even",
 					} });

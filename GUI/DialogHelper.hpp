@@ -15,22 +15,32 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 namespace w32oop::ui::dialog {
 	class TaskDialog final : public w32GUIObject {
 	protected:
-		TASKDIALOGCONFIG config{
-			.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW,
-		};
+		TASKDIALOGCONFIG config{};
 		struct {
 			std::wstring
-				title, mainInstruction, content, footer, checkbox;
+				title, mainInstruction, content, footer, checkbox,
+				expandBtnText, collapseBtnText, extraContent;
 			// TODO: add more texts
 		} strConfig;
+		HWND hwnd = NULL;
 		int nButton_ = 0;
 		int nRadioButton_ = 0;
+		int _temp_checked_radio = 0;
+		BOOL _temp_checked_cb = FALSE;
 		BOOL checked_ = FALSE;
+		ULONGLONG timeout_ = 0;
+		ULONGLONG _start_time = 0;
 
 	public:
 		struct Button {
-			int id;
+			int id; // should not change after creation!
 			std::wstring text;
+			struct ButtonAttributes {
+				bool disabled = false; // set to true to completely disable. If you dynamically changed this, please updateButtonState
+				bool elevation_required = false; // this is just a ui style; we never use this to enable or disable button
+				bool checkbox_required = false;
+				int require_radio_button_id = 0;
+			} attributes;
 		};
 
 	protected:
@@ -40,17 +50,37 @@ namespace w32oop::ui::dialog {
 		int DefaultRadioButton = 0;
 
 	public:
-		TaskDialog() {}
+		TaskDialog() {
+			resetConfig();
+		}
 		TaskDialog(std::wstring Title, std::wstring Instruction, std::wstring Content, TASKDIALOG_COMMON_BUTTON_FLAGS dwCommonButtons, PCWSTR Icon) {
+			resetConfig();
 			title(Title).instruction(Instruction).content(Content).common_buttons(dwCommonButtons).icon(Icon);
 		}
 		TaskDialog(HWND hWnd, HINSTANCE Instance, std::wstring Title, std::wstring Instruction, std::wstring Content, TASKDIALOG_COMMON_BUTTON_FLAGS dwCommonButtons, PCWSTR Icon) {
+			resetConfig();
 			owner(hWnd).instance(Instance).title(Title).instruction(Instruction).content(Content).common_buttons(dwCommonButtons).icon(Icon);
 		}
 
 	public:
+		// this is readonly and only provide for READ purpose
 		inline const TASKDIALOGCONFIG& getConfig() const {
 			return config;
+		}
+
+		void resetConfig() {
+			config = { .dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW };
+			strConfig = {};
+			nButton_ = nRadioButton_ = 0;
+			_temp_checked_radio = 0;
+			_temp_checked_cb = FALSE;
+			checked_ = FALSE;
+			timeout_ = _start_time = 0;
+			buttons.clear();
+			radio_buttons.clear();
+			DefaultButton = DefaultRadioButton = 0;
+			callbacks = {};
+			// runtime should not be reset
 		}
 		
 #pragma region Magic func area
@@ -66,14 +96,14 @@ namespace w32oop::ui::dialog {
 #define DECLARE_FIELD_SETTER(func_name, param_type, field_name) \
 		DECLARE_FIELD_SETTER_EX(func_name, param_type, field_name, value)
 
-#define DECLARE_SETTER(func_name, param_type, field_name) \
-		inline TaskDialog& func_name(param_type value) { \
+#define DECLARE_SETTER(func_name, field_name) \
+		inline TaskDialog& func_name(decltype(field_name) value) { \
 			field_name = value; \
 			return *this; \
 		}
 
 #define DECLARE_BOOL_FLAG(func_name, flag_value) \
-		inline TaskDialog& func_name(bool value) { \
+		inline TaskDialog& func_name(bool value = true) { \
 			if (value) config.dwFlags |= flag_value; else config.dwFlags &= ~flag_value; \
 			return *this; \
 		}
@@ -88,35 +118,84 @@ namespace w32oop::ui::dialog {
 		DECLARE_FIELD_SETTER(common_buttons, DWORD, dwCommonButtons);
 		DECLARE_FIELD_SETTER(override_flags, DWORD, dwFlags);
 
+		DECLARE_BOOL_FLAG(rtl, TDF_RTL_LAYOUT);
 		DECLARE_BOOL_FLAG(closable, TDF_ALLOW_DIALOG_CANCELLATION);
 		DECLARE_BOOL_FLAG(closeable, TDF_ALLOW_DIALOG_CANCELLATION);
 		DECLARE_BOOL_FLAG(default_checked, TDF_VERIFICATION_FLAG_CHECKED);
 		DECLARE_BOOL_FLAG(default_expanded, TDF_EXPANDED_BY_DEFAULT);
+		DECLARE_BOOL_FLAG(use_command_links, TDF_USE_COMMAND_LINKS);
+		DECLARE_BOOL_FLAG(use_command_links_no_icon, TDF_USE_COMMAND_LINKS_NO_ICON);
+		DECLARE_BOOL_FLAG(can_be_minimized, TDF_CAN_BE_MINIMIZED);
+		DECLARE_BOOL_FLAG(size_to_content, TDF_SIZE_TO_CONTENT);
 
-		DECLARE_SETTER(title, std::wstring, strConfig.title);
-		DECLARE_SETTER(instruction, std::wstring, strConfig.mainInstruction);
-		DECLARE_SETTER(content, std::wstring, strConfig.content);
-		DECLARE_SETTER(footer, std::wstring, strConfig.footer);
-		DECLARE_SETTER(checkbox_text, std::wstring, strConfig.checkbox);
+		// Width is in DU , not physical; set to 0 to automatically compute
+		DECLARE_FIELD_SETTER(width, UINT, cxWidth);
 
-		DECLARE_SETTER(default_button, int, DefaultButton);
-		DECLARE_SETTER(default_radio_button, int, DefaultRadioButton);
+		DECLARE_SETTER(default_button, DefaultButton);
+		// Note: If you need to set "do not check a radio button by default" please use no_default_radio_button
+		DECLARE_SETTER(default_radio_button, DefaultRadioButton);
+		DECLARE_BOOL_FLAG(no_default_radio_button, TDF_NO_DEFAULT_RADIO_BUTTON);
 
-		DECLARE_SETTER(set_buttons, decltype(buttons), buttons);
-		DECLARE_SETTER(set_radio_buttons, decltype(buttons), radio_buttons);
+		DECLARE_SETTER(set_buttons, buttons);
+		DECLARE_SETTER(set_radio_buttons, radio_buttons);
 
-#undef DECLARE_BOOL_FLAG
-#undef DECLARE_SETTER
-#undef DECLARE_FIELD_SETTER
-#undef DECLARE_FIELD_SETTER_EX
-#pragma endregion
+		// The dialog timeout in milliseconds. 0 indicates no timeout
+		// Notice: If you call this after dialog creation, timer will be reset
+		TaskDialog& timeout(decltype(timeout_) value);
 
+#pragma region Strings and Buttons
+		// manual set strs because they can change
+		TaskDialog& title(std::wstring value);
+		TaskDialog& instruction(std::wstring value, bool noResize = false);
+		TaskDialog& content(std::wstring value, bool noResize = false);
+		TaskDialog& footer(std::wstring value, bool noResize = false);
+		TaskDialog& extra_content(std::wstring value, bool noResize = false);
+
+		// the following content cannot be updated dynamically
+		DECLARE_SETTER(checkbox_text, strConfig.checkbox);
+		DECLARE_SETTER(expand_button_text, strConfig.expandBtnText);
+		DECLARE_SETTER(collapse_button_text, strConfig.collapseBtnText);
+
+		// buttons
 		inline TaskDialog& add_button(Button button) {
 			buttons.push_back(button); return *this;
 		}
 		inline TaskDialog& add_radio_button(Button button) {
 			radio_buttons.push_back(button); return *this;
 		}
+	protected:
+		Button& getButtonById(int id) {
+			auto button = std::find_if(buttons.begin(), buttons.end(), [id](const Button& btn) { return btn.id == id; });
+			if (button == buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			return *button;
+		}
+		Button& getRadioButtonById(int id) {
+			auto button = std::find_if(radio_buttons.begin(), radio_buttons.end(), [id](const Button& btn) { return btn.id == id; });
+			if (button == radio_buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			return *button;
+		}
+		bool shouldEnableButton(const Button& btn) const;
+
+	public:
+		inline TaskDialog& set_button_attributes(int id, Button::ButtonAttributes newAttr) {
+			auto& btn = getButtonById(id);
+			btn.attributes = newAttr;
+			updateButtonState(btn);
+			return *this;
+		}
+		inline TaskDialog& set_radio_button_attributes(int id, Button::ButtonAttributes newAttr) {
+			auto& btn = getRadioButtonById(id);
+			btn.attributes = newAttr;
+			updateRadioButtonState(btn);
+			return *this;
+		}
+#pragma endregion
+
+#undef DECLARE_BOOL_FLAG
+#undef DECLARE_SETTER
+#undef DECLARE_FIELD_SETTER
+#undef DECLARE_FIELD_SETTER_EX
+#pragma endregion
 
 #pragma region Icons
 		enum class Icon {
@@ -147,9 +226,69 @@ namespace w32oop::ui::dialog {
 			_In_ WPARAM wParam, _In_ LPARAM lParam,
 			_In_ LONG_PTR lpRefData
 		);
+		HRESULT CALLBACK MyCallback(
+			_In_ HWND hWnd, _In_ UINT msg,
+			_In_ WPARAM wParam, _In_ LPARAM lParam
+		);
 
-		// TODO: add event callbacks
+		struct {
+			std::function<bool(ULONGLONG)> timer;
+			std::function<bool()> help;
+			std::function<bool(int)> buttonClicked;
+			std::function<bool(std::wstring)> link;
+		} callbacks;
+#pragma region Callbacks
+	public:
+#define DECLARE_CALLBACK_SETTER(intfName, fieldName) inline TaskDialog& intfName(decltype(callbacks.fieldName) value) { \
+			callbacks.fieldName = value; \
+			return *this; \
+		}
 
+		// callback: return true = normal finish; return false = close dialog
+		DECLARE_CALLBACK_SETTER(onTimer, timer);
+		// callback: return true = normal finish; return false = close dialog
+		DECLARE_CALLBACK_SETTER(onHelp, help);
+		// callback: return true = close the dialog and return the button id; return false = do not close the dialog (prevent)
+		DECLARE_CALLBACK_SETTER(onButtonClicked, buttonClicked);
+
+		// set hyperlink handler and automatically enable hyperlink processing
+		// callback: return true = normal finish; return false = close dialog
+		inline TaskDialog& onHyperlink(decltype(callbacks.link) value) {
+			callbacks.link = value;
+			if (value) {
+				config.dwFlags |= TDF_ENABLE_HYPERLINKS;
+			}
+			else {
+				config.dwFlags &= ~TDF_ENABLE_HYPERLINKS;
+			}
+			return *this;
+		};
+
+#undef DECLARE_CALLBACK_SETTER
+#pragma endregion
+
+	protected:
+		struct Runtime {
+			TASKDIALOGCONFIG c{};
+			struct ButtonsHolder {
+				std::vector<TASKDIALOG_BUTTON> MyButtons, MyButtons2;
+			} buttons;
+			void FixButtons() {
+				c.pButtons = buttons.MyButtons.data();
+				c.pRadioButtons = buttons.MyButtons2.data();
+			}
+		};
+		Runtime BuildRuntime();
+		struct RuntimeCache {
+			Runtime slot1, slot2;
+			bool currentSlot = false;
+		} RuntimeCache_;
+		Runtime* AddRuntimeToCache(Runtime data);
+		void RollbackRuntimeCache();
+
+		bool send(UINT message, WPARAM wParam, LPARAM lParam);
+
+#pragma region Runtime methods
 	public:
 		// show, returns false if failed. GetLastError to check the failure reason
 		bool show();
@@ -158,12 +297,64 @@ namespace w32oop::ui::dialog {
 			if (!show()) throw exceptions::task_dialog_creation_failure_exception();
 			return *this;
 		}
+		// clear internal state for a new page. Prepare for navigate.
+		inline TaskDialog& prepare_navigate() {
+			resetConfig();
+			return *this;
+		}
+		// navigate, see also: https://learn.microsoft.com/zh-cn/windows/win32/controls/tdm-navigate-page
+		// you must show first, then prepare_navigate, then navigate. navigate returns immediately
+		bool navigate();
+		// click a button
+		bool click_button(int btnId);
+		// click a radio button
+		bool click_radio_button(int btnId);
+		// click checkbox
+		bool click_checkbox(bool check = true, bool focus = false);
+		// enable or disable a button.
+		inline bool set_button_enabled(int btnId, bool enabled = true) {
+			return send(TDM_ENABLE_BUTTON, (WPARAM)btnId, enabled ? 1 : 0);
+		}
+		// enable or disable a radio button.
+		inline bool set_radio_button_enabled(int btnId, bool enabled = true) {
+			return send(TDM_ENABLE_RADIO_BUTTON, (WPARAM)btnId, enabled ? 1 : 0);
+		}
+		// update button state
+		void updateButtonState();
+		inline void updateButtonState(Button btnObj) {
+			set_button_enabled(btnObj.id, shouldEnableButton(btnObj));
+		}
+		inline void updateButtonState(int btnId) {
+			updateButtonState(getButtonById(btnId));
+		}
+		inline void updateRadioButtonState(Button btnObj) {
+			set_radio_button_enabled(btnObj.id, shouldEnableButton(btnObj));
+		}
+		inline void updateRadioButtonState(int btnId) {
+			updateRadioButtonState(getRadioButtonById(btnId));
+		}
+		// get current state
+		inline bool is_checkbox_checked() const {
+			return _temp_checked_cb;
+		}
+		inline int current_checked_radio_button() const {
+			return _temp_checked_radio;
+		}
+		// close the dialog using its default button
+		TaskDialog& close(bool isTimeout = false);
+		// DO NOT try to send control messages directly to the window!
+		inline HWND get_window_handle() { return hwnd; }
 
+		// TODO: implement more runtime API, see https://learn.microsoft.com/zh-cn/windows/win32/controls/tdm-enable-button and etc
+#pragma endregion
+
+#pragma region Results
 	public:
 		// results
 		inline int nButton() const { return nButton_; }
 		inline int nRadioButton() const { return nRadioButton_; }
 		inline bool checked() const { return checked_; }
+#pragma endregion
 	};
 
 	// very thin wrapper to show dialogs

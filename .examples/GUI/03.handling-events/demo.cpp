@@ -36,7 +36,7 @@ protected:
             // add your real save logic here
             unsaved = false;
             try {
-                Clipboard::openSession(hwnd).setText(edit.text());
+                ClipboardSession(hwnd).setText(edit.text());
                 text.text(L"Changes saved successfully");
             }
             catch (std::exception& exc) {

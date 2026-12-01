@@ -84,7 +84,6 @@ using namespace w32oop::network;
 #include "./System/Registry.hpp"
 #ifdef W32USE_SIMPLE
 using w32oop::system::ClipboardSession;
-using w32oop::system::Clipboard;
 using w32oop::system::Service;
 using w32oop::system::ServiceManager;
 using w32oop::system::RegistryKey;

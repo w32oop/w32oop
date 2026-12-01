@@ -97,21 +97,62 @@ protected:
 		// verification checkbox, a footer and the shield icon.
 		btnCustom.onClick([this](EventData&) {
 			TaskDialog dlg;
+			// Both declarative and imperative are supported!
+			auto hyperlinkHandler = [&dlg](std::wstring link) -> bool {
+				if (link == L"update1") dlg.title(L"New title").content(L"New contents are here now!\nDo "
+					L"you want to <a href=\"update2\">try more</a>?").footer(L"Updated footer!");
+				else if (link == L"update2") dlg.content(L"update without resizing", true);
+				else if (link == L"enable1") dlg.set_radio_button_attributes(202, {
+					.disabled = false
+				}); // imperative
+				else if (link == L"enable2") dlg.set_button_enabled(IDOK, false);
+				else dialog::alert(dlg.get_window_handle(), L"You clicked: " + link);
+				return true;
+			};
 			dlg.owner(hwnd)
 				.title(L"Custom TaskDialog")
-				.instruction(L"Built with dialog::TaskDialog")
-				.content(L"Custom buttons, radio buttons, a verification checkbox and a footer.")
+				.instruction(L"Timeout: 15000")
+				.content(L"You can put contents here. And <a href=\"link1\">links</a> supported.")
 				.footer(L"Footer text")
-				.checkbox_text(L"Do not show this dialog again")
+				.footer_icon(IDI_INFORMATION)
+				.extra_content(L"This is the details text. You can even <a href=\"update1\">update texts</a>"
+					L" programmatically.\n<A href=\"enable1\">Click me to enable radio two</a>\nOr <a href=\""
+					L"enable2\">disable OK button</a>")
+				.checkbox_text(L"Check me to continue")
 				.icon(TaskDialog::Icon::Shield)
-				.closable(true)
+				.closable()
 				.common_buttons(TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON)
+				.add_button({ 101, L"Next Page", { .elevation_required = true, .checkbox_required = true } })
+				.add_button({ 102, L"Option B", { .require_radio_button_id = 202 } }) // declarative
+				.add_radio_button({ 201, L"Radio one" })
+				.add_radio_button({ 202, L"Radio two (check this to use option B)", { .disabled = true } })
 				.default_button(101)
 				.default_radio_button(201)
-				.add_button({ 101, L"Option A" })
-				.add_button({ 102, L"Option B" })
-				.add_radio_button({ 201, L"Radio one" })
-				.add_radio_button({ 202, L"Radio two" });
+				.timeout(15000)
+				.onHyperlink(hyperlinkHandler)
+				.onButtonClicked([&dlg, &hyperlinkHandler](int btnId) -> bool {
+					if (btnId != 101) return true;
+					dlg.prepare_navigate()
+						.title(L"Next Step Page").instruction(L"This is the step 2").content(L"New content (timeout: 20000)")
+						.extra_content(L"Detailed information and <a href=\"link2"
+							L"\">links</a> present in the extra content slot\nYou can put many content here")
+						.closable().size_to_content().set_buttons({})
+						.add_button({ 103,L"Next",{.elevation_required = true} })
+						.common_buttons(TDCBF_CANCEL_BUTTON)
+						.default_button(103)
+						.timeout(20000)
+						.onHyperlink(hyperlinkHandler)
+						.onButtonClicked([&dlg, &hyperlinkHandler](int btnId) -> bool {
+							if (btnId != 103) return true;
+							dlg.prepare_navigate()
+								.title(L"Final Page")
+								.instruction(L"This is the final step")
+								.content(L"Final content")
+								.navigate();
+							return false;
+						}).navigate();
+					return false;
+				});
 
 			if (!dlg.show()) {
 				setStatus(L"custom: show() failed, GetLastError()="
@@ -139,6 +180,7 @@ private:
 		case IDCANCEL: name = L"Cancel"; break;
 		case 101: name = L"Option A"; break;
 		case 102: name = L"Option B"; break;
+		case 103: name = L"Next"; break;
 		default: name = L"unknown"; break;
 		}
 		return std::to_wstring(id) + L" (" + name + L")";

@@ -1,23 +1,78 @@
 ﻿#include "DialogHelper.hpp"
 #include "FoundationLib.hpp"
+#include <chrono>
 
 #pragma comment(linker,"\"/manifestdependency:type='win32' \
 name='Microsoft.Windows.Common-Controls' version='6.0.0.0' \
 processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #pragma comment(lib, "ComCtl32.lib")
 
+namespace {
+	inline ULONGLONG nowms() {
+		return (ULONGLONG)std::chrono::duration_cast<std::chrono::milliseconds>(
+			std::chrono::system_clock::now().time_since_epoch()).count();
+	}
+}
+
 HRESULT w32oop::ui::dialog::TaskDialog::StaticCallback(
 	_In_ HWND hwnd, _In_ UINT msg,
 	_In_ WPARAM wParam, _In_ LPARAM lParam,
 	_In_ LONG_PTR lpRefData
 ) {
-	auto lpThis = (w32oop::ui::dialog::TaskDialog*)lpRefData;
-	// TODO: call user callbacks
-	UNREFERENCED_PARAMETER(hwnd);
-	UNREFERENCED_PARAMETER(msg);
-	UNREFERENCED_PARAMETER(wParam);
-	UNREFERENCED_PARAMETER(lParam);
-	UNREFERENCED_PARAMETER(lpThis);
+	auto that = (w32oop::ui::dialog::TaskDialog*)lpRefData;
+	if (!that) return S_OK;
+	return that->MyCallback(hwnd, msg, wParam, lParam);
+}
+
+HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
+	_In_ HWND hWnd, _In_ UINT msg,
+	_In_ WPARAM wParam, _In_ LPARAM lParam
+) {
+	switch (msg) {
+	case TDN_DIALOG_CONSTRUCTED:
+		break;
+	case TDN_CREATED:
+		// created is later
+		this->hwnd = hWnd;
+		// fix dialog buttons (only custom buttons support elev status)
+		for (auto& i : buttons) {
+			if (i.attributes.elevation_required) send(
+				TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE, (WPARAM)i.id, 1);
+		}
+		break;
+	case TDN_DESTROYED:
+		this->hwnd = NULL;
+		break;
+	case TDN_TIMER: {
+		ULONGLONG cost = nowms() - _start_time;
+		// user handler will be first invoked before the timeout check.
+		if (callbacks.timer) if (!callbacks.timer(cost)) {
+			close();
+			break;
+		}
+		if (timeout_ != 0 && cost > timeout_) close(true);
+	}
+		break;
+	case TDN_HELP:
+		if (callbacks.help) if (!callbacks.help()) close();
+		break;
+	case TDN_HYPERLINK_CLICKED:
+		if (callbacks.link) if (!callbacks.link(std::wstring((LPCWSTR)(LPVOID)lParam))) close();
+		break;
+	case TDN_BUTTON_CLICKED:
+		if (callbacks.buttonClicked) if (!callbacks.buttonClicked((int)wParam)) return S_FALSE;
+		break;
+	case TDN_VERIFICATION_CLICKED:
+		_temp_checked_cb = bool(wParam) ? TRUE : FALSE;
+		updateButtonState();
+		break;
+	case TDN_RADIO_BUTTON_CLICKED:
+		_temp_checked_radio = int(wParam);
+		updateButtonState();
+		break;
+	default:
+		break;
+	}
 	return S_OK;
 }
 
@@ -46,34 +101,227 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::icon(Icon icon) 
 	return *this;
 }
 
-bool w32oop::ui::dialog::TaskDialog::show() {
-	config.cbSize = sizeof(config);
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::timeout(decltype(timeout_) value) {
+	timeout_ = value;
+	_start_time = nowms();
+	return *this;
+};
+
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::title(std::wstring value) {
+	strConfig.title = value;
+	if (hwnd) SetWindowTextW(hwnd, value.c_str());
+	return *this;
+}
+
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::instruction(
+	std::wstring value, bool noResize
+) {
+	strConfig.mainInstruction = value;
+	if (hwnd) send(noResize ? TDM_UPDATE_ELEMENT_TEXT : TDM_SET_ELEMENT_TEXT,
+		TDE_MAIN_INSTRUCTION, (LPARAM)value.c_str());
+	return *this;
+};
+
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::content(
+	std::wstring value, bool noResize
+) {
+	strConfig.content = value;
+	if (hwnd) send(noResize ? TDM_UPDATE_ELEMENT_TEXT : TDM_SET_ELEMENT_TEXT,
+		TDE_CONTENT, (LPARAM)value.c_str());
+	return *this;
+};
+
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::footer(
+	std::wstring value, bool noResize
+) {
+	strConfig.footer = value;
+	if (hwnd) send(noResize ? TDM_UPDATE_ELEMENT_TEXT : TDM_SET_ELEMENT_TEXT,
+		TDE_FOOTER, (LPARAM)value.c_str());
+	return *this;
+}
+
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::extra_content(
+	std::wstring value, bool noResize
+) {
+	strConfig.extraContent = value;
+	if (hwnd) send(noResize ? TDM_UPDATE_ELEMENT_TEXT : TDM_SET_ELEMENT_TEXT,
+		TDE_EXPANDED_INFORMATION, (LPARAM)value.c_str());
+	return *this;
+}
+
+w32oop::ui::dialog::TaskDialog::Runtime w32oop::ui::dialog::TaskDialog::BuildRuntime() {
+	Runtime runtime;
+	runtime.c = config;
+	auto& c = runtime.c;
+	c.cbSize = sizeof(config);
 	// texts
-	config.pszWindowTitle = strConfig.title.c_str();
-	config.pszContent = strConfig.content.c_str();
-	if (!strConfig.mainInstruction.empty()) config.pszMainInstruction = strConfig.mainInstruction.c_str();
-	if (!strConfig.footer.empty()) config.pszFooter = strConfig.footer.c_str();
-	if (!strConfig.checkbox.empty()) config.pszVerificationText = strConfig.checkbox.c_str();
+	c.pszWindowTitle = strConfig.title.c_str();
+	c.pszContent = strConfig.content.c_str();
+	c.pszMainInstruction = c.pszFooter = c.pszVerificationText = nullptr;
+	c.pszExpandedControlText = c.pszCollapsedControlText = c.pszExpandedInformation = nullptr;
+	if (!strConfig.mainInstruction.empty()) c.pszMainInstruction = strConfig.mainInstruction.c_str();
+	if (!strConfig.footer.empty()) c.pszFooter = strConfig.footer.c_str();
+	if (!strConfig.checkbox.empty()) c.pszVerificationText = strConfig.checkbox.c_str();
+	if (!strConfig.extraContent.empty()) c.pszExpandedInformation = strConfig.extraContent.c_str();
+	if (!strConfig.expandBtnText.empty()) c.pszCollapsedControlText = strConfig.expandBtnText.c_str();
+	if (!strConfig.collapseBtnText.empty()) c.pszExpandedControlText = strConfig.collapseBtnText.c_str();
 	// buttons
-	config.nDefaultButton = DefaultButton;
-	config.nDefaultRadioButton = DefaultRadioButton;
-	config.cButtons = (UINT)buttons.size();
-	config.cRadioButtons = (UINT)radio_buttons.size();
-	std::vector<TASKDIALOG_BUTTON> MyButtons, MyButtons2;
-	for (auto& i : buttons)
-		MyButtons.push_back(TASKDIALOG_BUTTON{ .nButtonID = i.id,.pszButtonText = i.text.c_str() });
-	for (auto& i : radio_buttons)
-		MyButtons2.push_back(TASKDIALOG_BUTTON{ .nButtonID = i.id,.pszButtonText = i.text.c_str() });
-	config.pButtons = MyButtons.data();
-	config.pRadioButtons = MyButtons2.data();
+	c.nDefaultButton = DefaultButton;
+	c.nDefaultRadioButton = DefaultRadioButton;
+	c.cButtons = (UINT)buttons.size();
+	c.cRadioButtons = (UINT)radio_buttons.size();
+	// buttons data need to be kept so that runtime does not get invalid pointer
+	for (auto& i : buttons) runtime.buttons.MyButtons.push_back(TASKDIALOG_BUTTON{
+		.nButtonID = i.id, .pszButtonText = i.text.c_str()
+	});
+	for (auto& i : radio_buttons) runtime.buttons.MyButtons2.push_back(TASKDIALOG_BUTTON{
+		.nButtonID = i.id, .pszButtonText = i.text.c_str()
+	});
+	c.pButtons = runtime.buttons.MyButtons.data();
+	c.pRadioButtons = runtime.buttons.MyButtons2.data();
 	// callbacks
-	config.pfCallback = StaticCallback;
-	config.lpCallbackData = (LONG_PTR)this;
+	c.pfCallback = StaticCallback;
+	c.lpCallbackData = (LONG_PTR)this;
+	c.dwFlags |= TDF_CALLBACK_TIMER;
+	// finalize
+	return runtime;
+}
+
+w32oop::ui::dialog::TaskDialog::Runtime* w32oop::ui::dialog::TaskDialog::AddRuntimeToCache(Runtime data) {
+	Runtime* current;
+	if (!RuntimeCache_.currentSlot) {
+		// using 1
+		current = &RuntimeCache_.slot2;
+		RuntimeCache_.currentSlot = true;
+	}
+	else {
+		// using 2
+		current = &RuntimeCache_.slot1;
+		RuntimeCache_.currentSlot = false;
+	}
+	*current = data;
+	current->FixButtons(); // must call this after copy or move otherwise the pointers stored will be illegal
+	return current;
+}
+
+void w32oop::ui::dialog::TaskDialog::RollbackRuntimeCache() {
+	RuntimeCache_.currentSlot = !RuntimeCache_.currentSlot;
+}
+
+bool w32oop::ui::dialog::TaskDialog::send(UINT message, WPARAM wParam, LPARAM lParam) {
+	if (!hwnd) throw exceptions::task_dialog_not_created_exception();
+	SetLastError(0);
+	return SendMessageTimeoutW(hwnd, message, wParam, lParam,
+		SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT, 5000, NULL);
+}
+
+bool w32oop::ui::dialog::TaskDialog::show() {
+	// not allowed to show twice; please use navigate
+	if (hwnd) throw exceptions::task_dialog_already_created_exception();
+	// copy a configuration so that they get independent memories and allow navigate page
+	Runtime* runtime = AddRuntimeToCache(BuildRuntime());
 	// show
-	auto res = TaskDialogIndirect(&config, &nButton_, &nRadioButton_, &checked_);
+	nButton_ = nRadioButton_ = 0;
+	checked_ = FALSE;
+	_start_time = nowms();
+	auto res = TaskDialogIndirect(&runtime->c, &nButton_, &nRadioButton_, &checked_);
 	if (res == S_OK) return true;
 	SetLastError(res);
 	return false;
+}
+
+bool w32oop::ui::dialog::TaskDialog::navigate() {
+	if (!hwnd) return false;
+	// copy a configuration so that they get independent memories and allow navigate page
+	Runtime* runtime = AddRuntimeToCache(BuildRuntime());
+	// update
+	if (!send(TDM_NAVIGATE_PAGE, 0, (LPARAM)(LPVOID)&runtime->c)) {
+		RollbackRuntimeCache();
+		return false;
+	}
+	// now the old cache is safely replaced
+	nButton_ = nRadioButton_ = 0;
+	checked_ = FALSE;
+	_start_time = nowms();
+	return true;
+}
+
+bool w32oop::ui::dialog::TaskDialog::click_button(int btnId) {
+	return send(TDM_CLICK_BUTTON, (WPARAM)btnId, 0);
+}
+
+bool w32oop::ui::dialog::TaskDialog::click_radio_button(int btnId) {
+	return send(TDM_CLICK_RADIO_BUTTON, (WPARAM)btnId, 0);
+}
+
+bool w32oop::ui::dialog::TaskDialog::click_checkbox(bool check, bool focus) {
+	return send(TDM_CLICK_VERIFICATION, check ? 1 : 0, focus ? 1 : 0);
+}
+
+bool w32oop::ui::dialog::TaskDialog::shouldEnableButton(const Button& btn) const {
+	if (btn.attributes.disabled) return false;
+	if (btn.attributes.checkbox_required && !is_checkbox_checked()) return false;
+	if (btn.attributes.require_radio_button_id &&
+		current_checked_radio_button() != btn.attributes.require_radio_button_id) return false;
+	return true;
+}
+
+void w32oop::ui::dialog::TaskDialog::updateButtonState() {
+	for (const auto& i : buttons) {
+		set_button_enabled(i.id, shouldEnableButton(i));
+	}
+	for (const auto& i : radio_buttons) {
+		set_radio_button_enabled(i.id, shouldEnableButton(i));
+	}
+}
+
+w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTimeout) {
+	// isTimeout influences the processing order.
+	// isTimeout = Yes: Default button will be tried first.
+	// Otherwise: Cancel button will be tried first (just like the user click close button)
+	if (!hwnd) throw exceptions::task_dialog_not_created_exception();
+	// find a suitable button
+	bool defBtnOk = false;
+	Button* defBtn = nullptr;
+	if (DefaultButton) try { defBtn = &getButtonById(DefaultButton); } catch (...) {}
+	if (defBtn && (!shouldEnableButton(*defBtn))) defBtn = nullptr;
+	if (isTimeout) {
+		if (defBtn) {
+			click_button(defBtn->id);
+			defBtnOk = true;
+		}
+	}
+	if (!defBtnOk) {
+		bool hasCancelButton = config.dwCommonButtons & TDCBF_CANCEL_BUTTON;
+		if (hasCancelButton) {
+			click_button(IDCANCEL);
+			defBtnOk = true;
+		}
+	}
+	if (!defBtnOk) {
+		// find cancel button
+		if (defBtn) {
+			click_button(defBtn->id);
+		}
+		else // find first custom button
+			if (!buttons.empty()) click_button(buttons.at(0).id);
+			else // find first common button
+			{
+				int btn = 0; // IDCANCEL already handled.
+				if (config.dwCommonButtons & TDCBF_OK_BUTTON) btn = IDOK;
+				else if (config.dwCommonButtons & TDCBF_YES_BUTTON) btn = IDYES;
+				else if (config.dwCommonButtons & TDCBF_NO_BUTTON) btn = IDNO;
+				else if (config.dwCommonButtons & TDCBF_RETRY_BUTTON) btn = IDRETRY;
+				else if (config.dwCommonButtons & TDCBF_CLOSE_BUTTON) btn = IDCLOSE;
+				else {
+					// if no button present, then OK button will be present 
+					// https://learn.microsoft.com/zh-cn/windows/win32/api/commctrl/ns-commctrl-taskdialogconfig
+					btn = IDOK;
+				}
+				click_button(btn);
+			}
+	}
+	return *this;
 }
 
 
@@ -98,5 +346,3 @@ std::optional<std::wstring> w32oop::ui::dialog::prompt(
 	w32oop::ui::foundation::InputDialog dlg(hwnd, title);
 	return dlg.getInput<std::wstring>(promptText, defaultValue);
 }
-
-

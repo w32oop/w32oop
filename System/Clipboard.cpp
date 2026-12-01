@@ -18,10 +18,6 @@ namespace {
 }
 
 
-ClipboardSession w32oop::system::Clipboard::openSession(HWND hwndOwner, DWORD timeoutMs) {
-	return ClipboardSession(hwndOwner, timeoutMs);
-}
-
 HGLOBAL w32oop::system::ClipboardSession::CreateGlobalObject(const void* src, SIZE_T bytes) {
 	HGLOBAL h = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
 	if (!h) throw exceptions::clipboard_write_failed_exception();

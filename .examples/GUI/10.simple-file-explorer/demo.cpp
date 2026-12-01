@@ -300,8 +300,6 @@ protected:
 			}
 		}
 		const auto selected = selectedEntries();
-		if (any_of(selected.begin(), selected.end(),
-			[](const Entry& entry) { return entry.virtualParent; })) return;
 		const bool hasDrive = any_of(selected.begin(), selected.end(),
 			[](const Entry& entry) { return entry.drive; });
 
@@ -341,6 +339,11 @@ protected:
 		items[9].enable(!selected.empty() && !hasDrive);
 		items[10].enable(!selected.empty() && !hasDrive && selected.size() == 1);
 		items[12].enable(selected.size() == 1);
+		if (any_of(selected.begin(), selected.end(),
+			[](const Entry& entry) { return entry.virtualParent; })) {
+				for (auto& i : items) i.enable(false);
+				items[7].enable(true);
+			}
 		menu.pop(info.screenPos, &list);
 	}
 
@@ -363,7 +366,7 @@ protected:
 		vector<wstring> paths;
 		for (const auto& entry : selectedEntries()) paths.push_back(entry.path);
 		try {
-			Clipboard::openSession(hwnd).setFiles(paths);
+			ClipboardSession(hwnd).setFiles(paths);
 		} catch (const exception& error) {
 			alert(L"Unable to copy the selected items. " + w32oop::util::str::converts::str_wstr(error.what()),
 				text(), TD_ERROR_ICON);
@@ -390,7 +393,7 @@ protected:
 
 	void copyText(const wstring& value) {
 		try {
-			Clipboard::openSession(hwnd).setText(value);
+			ClipboardSession(hwnd).setText(value);
 		} catch (const exception& error) {
 			alert(L"Unable to copy text to the clipboard. "
 				+ w32oop::util::str::converts::str_wstr(error.what()), text(), TD_ERROR_ICON);

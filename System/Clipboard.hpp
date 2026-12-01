@@ -31,11 +31,6 @@ namespace w32oop::def {
 
 
 namespace w32oop::system {
-	class ClipboardSession;
-	class Clipboard : public w32ClipboardObject {
-	public:
-		static ClipboardSession openSession(HWND hwndOwner, DWORD timeoutMs = 1000);
-	};
 	// single thread API, do not access with multiple threads
 	class ClipboardSession : public w32ClipboardObject {
 		friend class Clipboard;
@@ -43,10 +38,10 @@ namespace w32oop::system {
 		class Lock final {
 		public:
 			explicit Lock(HWND owner, DWORD timeoutMs = 1000) : owner_(owner) {
-				const DWORD start = ::GetTickCount();
+				const ULONGLONG start = ::GetTickCount64();
 				for (;;) {
 					if (::OpenClipboard(owner_)) { open_ = true; return; }
-					if (::GetTickCount() - start >= timeoutMs)
+					if (::GetTickCount64() - start >= ULONGLONG(timeoutMs))
 						throw exceptions::clipboard_open_failed_exception();
 					::Sleep(10);
 				}
@@ -64,9 +59,9 @@ namespace w32oop::system {
 	protected:
 		Lock lock;
 		bool cleared = false;
-		ClipboardSession(HWND hWnd, DWORD timeoutMs) : lock(hWnd, timeoutMs) {}
-
 		static HGLOBAL CreateGlobalObject(const void* src, SIZE_T bytes);
+	public:
+		ClipboardSession(HWND hwndOwner, DWORD timeoutMs = 1000) : lock(hwndOwner, timeoutMs) {}
 	public:
 		// management api
 		virtual void clear() { lock.empty(); cleared = true; }
