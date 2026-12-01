@@ -78,7 +78,7 @@ protected:
 			.width(ConstraintLayout::MATCH_CONSTRAINT).height(ConstraintLayout::MATCH_CONSTRAINT)
 			.marginStart(0).marginEnd(0).marginTop(10).marginBottom(0);
 
-		list.onDblclick([this](EventData& event) {
+		list.onActivated([this](EventData& event) {
 			const auto* activation = reinterpret_cast<const NMITEMACTIVATE*>(event.lParam);
 			const int selected = activation ? activation->iItem : -1;
 			if (selected < 0 || static_cast<size_t>(selected) >= entries.size()) return;

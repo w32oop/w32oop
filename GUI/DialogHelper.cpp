@@ -34,11 +34,10 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 	case TDN_CREATED:
 		// created is later
 		this->hwnd = hWnd;
+		[[fallthrough]];
+	case TDN_NAVIGATED:
 		// fix dialog buttons (only custom buttons support elev status)
-		for (auto& i : buttons) {
-			if (i.attributes.elevation_required) send(
-				TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE, (WPARAM)i.id, 1);
-		}
+		updateButtonState();
 		break;
 	case TDN_DESTROYED:
 		this->hwnd = NULL;
@@ -155,16 +154,7 @@ w32oop::ui::dialog::TaskDialog::Runtime w32oop::ui::dialog::TaskDialog::BuildRun
 	auto& c = runtime.c;
 	c.cbSize = sizeof(config);
 	// texts
-	c.pszWindowTitle = strConfig.title.c_str();
-	c.pszContent = strConfig.content.c_str();
-	c.pszMainInstruction = c.pszFooter = c.pszVerificationText = nullptr;
-	c.pszExpandedControlText = c.pszCollapsedControlText = c.pszExpandedInformation = nullptr;
-	if (!strConfig.mainInstruction.empty()) c.pszMainInstruction = strConfig.mainInstruction.c_str();
-	if (!strConfig.footer.empty()) c.pszFooter = strConfig.footer.c_str();
-	if (!strConfig.checkbox.empty()) c.pszVerificationText = strConfig.checkbox.c_str();
-	if (!strConfig.extraContent.empty()) c.pszExpandedInformation = strConfig.extraContent.c_str();
-	if (!strConfig.expandBtnText.empty()) c.pszCollapsedControlText = strConfig.expandBtnText.c_str();
-	if (!strConfig.collapseBtnText.empty()) c.pszExpandedControlText = strConfig.collapseBtnText.c_str();
+	runtime.strings = strConfig;
 	// buttons
 	c.nDefaultButton = DefaultButton;
 	c.nDefaultRadioButton = DefaultRadioButton;
@@ -177,14 +167,28 @@ w32oop::ui::dialog::TaskDialog::Runtime w32oop::ui::dialog::TaskDialog::BuildRun
 	for (auto& i : radio_buttons) runtime.buttons.MyButtons2.push_back(TASKDIALOG_BUTTON{
 		.nButtonID = i.id, .pszButtonText = i.text.c_str()
 	});
-	c.pButtons = runtime.buttons.MyButtons.data();
-	c.pRadioButtons = runtime.buttons.MyButtons2.data();
 	// callbacks
 	c.pfCallback = StaticCallback;
 	c.lpCallbackData = (LONG_PTR)this;
 	c.dwFlags |= TDF_CALLBACK_TIMER;
 	// finalize
 	return runtime;
+}
+
+void w32oop::ui::dialog::TaskDialog::Runtime::FixPointers() {
+	c.pButtons = buttons.MyButtons.data();
+	c.pRadioButtons = buttons.MyButtons2.data();
+
+	c.pszWindowTitle = strings.title.c_str();
+	c.pszContent = strings.content.c_str();
+	c.pszMainInstruction = c.pszFooter = c.pszVerificationText = nullptr;
+	c.pszExpandedControlText = c.pszCollapsedControlText = c.pszExpandedInformation = nullptr;
+	if (!strings.mainInstruction.empty()) c.pszMainInstruction = strings.mainInstruction.c_str();
+	if (!strings.footer.empty()) c.pszFooter = strings.footer.c_str();
+	if (!strings.checkbox.empty()) c.pszVerificationText = strings.checkbox.c_str();
+	if (!strings.extraContent.empty()) c.pszExpandedInformation = strings.extraContent.c_str();
+	if (!strings.expandBtnText.empty()) c.pszCollapsedControlText = strings.expandBtnText.c_str();
+	if (!strings.collapseBtnText.empty()) c.pszExpandedControlText = strings.collapseBtnText.c_str();
 }
 
 w32oop::ui::dialog::TaskDialog::Runtime* w32oop::ui::dialog::TaskDialog::AddRuntimeToCache(Runtime data) {
@@ -200,7 +204,6 @@ w32oop::ui::dialog::TaskDialog::Runtime* w32oop::ui::dialog::TaskDialog::AddRunt
 		RuntimeCache_.currentSlot = false;
 	}
 	*current = data;
-	current->FixButtons(); // must call this after copy or move otherwise the pointers stored will be illegal
 	return current;
 }
 
@@ -220,6 +223,7 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	if (hwnd) throw exceptions::task_dialog_already_created_exception();
 	// copy a configuration so that they get independent memories and allow navigate page
 	Runtime* runtime = AddRuntimeToCache(BuildRuntime());
+	runtime->FixPointers();
 	// show
 	nButton_ = nRadioButton_ = 0;
 	checked_ = FALSE;
@@ -234,6 +238,7 @@ bool w32oop::ui::dialog::TaskDialog::navigate() {
 	if (!hwnd) return false;
 	// copy a configuration so that they get independent memories and allow navigate page
 	Runtime* runtime = AddRuntimeToCache(BuildRuntime());
+	runtime->FixPointers();
 	// update
 	if (!send(TDM_NAVIGATE_PAGE, 0, (LPARAM)(LPVOID)&runtime->c)) {
 		RollbackRuntimeCache();
@@ -269,6 +274,8 @@ bool w32oop::ui::dialog::TaskDialog::shouldEnableButton(const Button& btn) const
 void w32oop::ui::dialog::TaskDialog::updateButtonState() {
 	for (const auto& i : buttons) {
 		set_button_enabled(i.id, shouldEnableButton(i));
+		send(TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE, (WPARAM)i.id,
+			i.attributes.elevation_required ? 1 : 0);
 	}
 	for (const auto& i : radio_buttons) {
 		set_radio_button_enabled(i.id, shouldEnableButton(i));

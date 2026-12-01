@@ -106,6 +106,12 @@ protected:
 					.disabled = false
 				}); // imperative
 				else if (link == L"enable2") dlg.set_button_enabled(IDOK, false);
+				else if (link == L"copyme!") {
+					TaskDialog dlg2 = dlg.asConfiguration();
+					dlg2.owner(dlg.get_window_handle()).footer(L"Important: For security reasons "
+						L"event handlers will not be copied! You need to manually re-configure them "
+						L"otherwise will like this example").show();
+				}
 				else dialog::alert(dlg.get_window_handle(), L"You clicked: " + link);
 				return true;
 			};
@@ -117,10 +123,12 @@ protected:
 				.footer_icon(IDI_INFORMATION)
 				.extra_content(L"This is the details text. You can even <a href=\"update1\">update texts</a>"
 					L" programmatically.\n<A href=\"enable1\">Click me to enable radio two</a>\nOr <a href=\""
-					L"enable2\">disable OK button</a>")
+					L"enable2\">disable OK button</a>\n<a href=\"copyme!\">Copy a TaskDialog</a>")
 				.checkbox_text(L"Check me to continue")
 				.icon(TaskDialog::Icon::Shield)
 				.closable()
+				.no_default_radio_button()
+				.use_command_links()
 				.common_buttons(TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON)
 				.add_button({ 101, L"Next Page", { .elevation_required = true, .checkbox_required = true } })
 				.add_button({ 102, L"Option B", { .require_radio_button_id = 202 } }) // declarative
@@ -136,6 +144,7 @@ protected:
 						.title(L"Next Step Page").instruction(L"This is the step 2").content(L"New content (timeout: 20000)")
 						.extra_content(L"Detailed information and <a href=\"link2"
 							L"\">links</a> present in the extra content slot\nYou can put many content here")
+						.footer(L"You can <a href=\"copyme!\">Copy a TaskDialog</a> now and see it is different")
 						.closable().size_to_content().set_buttons({})
 						.add_button({ 103,L"Next",{.elevation_required = true} })
 						.common_buttons(TDCBF_CANCEL_BUTTON)

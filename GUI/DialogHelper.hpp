@@ -12,24 +12,28 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #include "./def.hpp"
 
 
-namespace w32oop::ui::dialog {
-	class TaskDialog final : public w32GUIObject {
+namespace w32oop::ui::dialog::internal {
+	// This contains data and configurations, which can be copied safely
+	class TaskDialogConfigurationCentral : public w32GUIObject {
 	protected:
-		TASKDIALOGCONFIG config{};
-		struct {
+		// only call this when copying config from other
+		virtual void applyInternalFix() {
+			// clear these flags that were introduced by some other things
+			// why we dont do this in constructor: if we do that, compiler will NOT
+			// help us copy members, causing long and fat codes
+			config.dwFlags &= ~TDF_ENABLE_HYPERLINKS;
+		}
+
+	protected:
+		TASKDIALOGCONFIG config{
+			.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW,
+		};
+		struct StrConfigContainer {
 			std::wstring
 				title, mainInstruction, content, footer, checkbox,
 				expandBtnText, collapseBtnText, extraContent;
-			// TODO: add more texts
 		} strConfig;
-		HWND hwnd = NULL;
-		int nButton_ = 0;
-		int nRadioButton_ = 0;
-		int _temp_checked_radio = 0;
-		BOOL _temp_checked_cb = FALSE;
-		BOOL checked_ = FALSE;
 		ULONGLONG timeout_ = 0;
-		ULONGLONG _start_time = 0;
 
 	public:
 		struct Button {
@@ -43,6 +47,14 @@ namespace w32oop::ui::dialog {
 			} attributes;
 		};
 
+		enum class Icon {
+			Error,
+			Warning,
+			Information,
+			Question,
+			Shield,
+		};
+
 	protected:
 		std::vector<Button> buttons;
 		int DefaultButton = 0;
@@ -50,36 +62,68 @@ namespace w32oop::ui::dialog {
 		int DefaultRadioButton = 0;
 
 	public:
-		TaskDialog() {
-			resetConfig();
+		virtual void resetConfig() {
+			*this = {};
 		}
+	};
+}
+
+namespace w32oop::ui::dialog {
+	class TaskDialog final : public internal::TaskDialogConfigurationCentral {
+	protected:
+		// This class contains runtime state.
+		HWND hwnd = NULL;
+		int nButton_ = 0;
+		int nRadioButton_ = 0;
+		int _temp_checked_radio = 0;
+		BOOL _temp_checked_cb = FALSE;
+		BOOL checked_ = FALSE;
+		ULONGLONG _start_time = 0;
+
+	public:
+		TaskDialog() {}
 		TaskDialog(std::wstring Title, std::wstring Instruction, std::wstring Content, TASKDIALOG_COMMON_BUTTON_FLAGS dwCommonButtons, PCWSTR Icon) {
-			resetConfig();
 			title(Title).instruction(Instruction).content(Content).common_buttons(dwCommonButtons).icon(Icon);
 		}
 		TaskDialog(HWND hWnd, HINSTANCE Instance, std::wstring Title, std::wstring Instruction, std::wstring Content, TASKDIALOG_COMMON_BUTTON_FLAGS dwCommonButtons, PCWSTR Icon) {
-			resetConfig();
 			owner(hWnd).instance(Instance).title(Title).instruction(Instruction).content(Content).common_buttons(dwCommonButtons).icon(Icon);
 		}
 
+		TaskDialog(const TaskDialog&) = delete;
+		TaskDialog& operator=(const TaskDialog&) = delete;
+		TaskDialog(TaskDialog&&) = default;
+		TaskDialog& operator=(TaskDialog&&) = default;
+
+		TaskDialog(const internal::TaskDialogConfigurationCentral& other) : internal::TaskDialogConfigurationCentral(other) {
+			applyInternalFix();
+		};
+		TaskDialog& operator=(const internal::TaskDialogConfigurationCentral& other) {
+			if (this != &other) {
+				if (hwnd) close();
+				internal::TaskDialogConfigurationCentral::operator=(other);
+				applyInternalFix();
+			}
+			return *this;
+		};
+
 	public:
+		// For security reasons, event callbacks are not supported to copy. (although it is copiable in fact)
+		inline const internal::TaskDialogConfigurationCentral& asConfiguration() const {
+			return *this;
+		}
+
 		// this is readonly and only provide for READ purpose
 		inline const TASKDIALOGCONFIG& getConfig() const {
 			return config;
 		}
 
-		void resetConfig() {
-			config = { .dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW };
-			strConfig = {};
+		void resetConfig() override {
+			internal::TaskDialogConfigurationCentral::resetConfig();
 			nButton_ = nRadioButton_ = 0;
 			_temp_checked_radio = 0;
 			_temp_checked_cb = FALSE;
 			checked_ = FALSE;
-			timeout_ = _start_time = 0;
-			buttons.clear();
-			radio_buttons.clear();
-			DefaultButton = DefaultRadioButton = 0;
-			callbacks = {};
+			_start_time = 0;
 			// runtime should not be reset
 		}
 		
@@ -180,13 +224,13 @@ namespace w32oop::ui::dialog {
 		inline TaskDialog& set_button_attributes(int id, Button::ButtonAttributes newAttr) {
 			auto& btn = getButtonById(id);
 			btn.attributes = newAttr;
-			updateButtonState(btn);
+			if (hwnd) updateButtonState(btn);
 			return *this;
 		}
 		inline TaskDialog& set_radio_button_attributes(int id, Button::ButtonAttributes newAttr) {
 			auto& btn = getRadioButtonById(id);
 			btn.attributes = newAttr;
-			updateRadioButtonState(btn);
+			if (hwnd) updateRadioButtonState(btn);
 			return *this;
 		}
 #pragma endregion
@@ -198,14 +242,7 @@ namespace w32oop::ui::dialog {
 #pragma endregion
 
 #pragma region Icons
-		enum class Icon {
-			Error,
-			Warning,
-			Information,
-			Question,
-			Shield,
-		};
-
+		TaskDialog& icon(Icon icon);
 		// You can use the system defined values like IDI_APPLICATION, but if you
 		// do so, you make sure the `instance` is nullptr, otherwise it will attempt
 		// to seek the resource from your app and then fail
@@ -216,7 +253,12 @@ namespace w32oop::ui::dialog {
 		TaskDialog& footer_icon(PCWSTR value) {
 			config.pszFooterIcon = value; use_hicon_footer(false); return *this;
 		};
-		TaskDialog& icon(Icon icon);
+		TaskDialog& icon(HICON value) {
+			config.hMainIcon = value; use_hicon_main(true); return *this;
+		};
+		TaskDialog& footer_icon(HICON value) {
+			config.hFooterIcon = value; use_hicon_footer(true); return *this;
+		};
 #pragma endregion
 
 	protected:
@@ -231,13 +273,13 @@ namespace w32oop::ui::dialog {
 			_In_ WPARAM wParam, _In_ LPARAM lParam
 		);
 
+#pragma region Callbacks
 		struct {
 			std::function<bool(ULONGLONG)> timer;
 			std::function<bool()> help;
 			std::function<bool(int)> buttonClicked;
 			std::function<bool(std::wstring)> link;
 		} callbacks;
-#pragma region Callbacks
 	public:
 #define DECLARE_CALLBACK_SETTER(intfName, fieldName) inline TaskDialog& intfName(decltype(callbacks.fieldName) value) { \
 			callbacks.fieldName = value; \
@@ -273,10 +315,8 @@ namespace w32oop::ui::dialog {
 			struct ButtonsHolder {
 				std::vector<TASKDIALOG_BUTTON> MyButtons, MyButtons2;
 			} buttons;
-			void FixButtons() {
-				c.pButtons = buttons.MyButtons.data();
-				c.pRadioButtons = buttons.MyButtons2.data();
-			}
+			StrConfigContainer strings;
+			void FixPointers();
 		};
 		Runtime BuildRuntime();
 		struct RuntimeCache {
