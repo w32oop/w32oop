@@ -78,12 +78,13 @@ namespace w32oop::ui::dialog::internal {
 		int _temp_checked_radio = 0;
 		bool _temp_checked_cb = false;
 		bool isClosing = false;
+		bool ignoreCallbacks = false;
 		BOOL checked_ = FALSE;
 		ULONGLONG _start_time = 0;
 		LONG_PTR unique_id = 0;
 
 	protected:
-		struct {
+		struct CallbacksContainer {
 			std::function<bool(HWND)> created;
 			std::function<bool(HWND)> navigated;
 			std::function<bool(ULONGLONG)> timer;
@@ -135,9 +136,11 @@ namespace w32oop::ui::dialog {
 			if (this != &other) {
 				if (hwnd) close();
 				if (unique_id) DetachSelfWithManaged();
-				internal::TaskDialogConfigurationCentral::operator=(other);
-				internal::TaskDialogExtRuntimeData::operator=(other);
+				internal::TaskDialogConfigurationCentral::operator=(std::move(other));
+				internal::TaskDialogExtRuntimeData::operator=(std::move(other));
 				if (unique_id) AssocateSelfWithManaged();
+				// other is just rubbish, we dont need care.
+				// DO NOT write this: other = {}
 			}
 			return *this;
 		};

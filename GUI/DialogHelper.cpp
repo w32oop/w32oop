@@ -51,6 +51,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 	_In_ HWND hWnd, _In_ UINT msg,
 	_In_ WPARAM wParam, _In_ LPARAM lParam
 ) {
+	CallbacksContainer cbcache = callbacks; // copy it so that lambdas does not get invalidated
 	switch (msg) {
 	case TDN_DIALOG_CONSTRUCTED:
 		this->hwnd = hWnd;
@@ -58,7 +59,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 	case TDN_CREATED:
 		firstStartup_InitState();
 		updateButtonState();
-		if (callbacks.created) if (!callbacks.created(hWnd)) {
+		if (cbcache.created) if (!cbcache.created(hWnd)) {
 			close();
 			break;
 		}
@@ -67,7 +68,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		// fix dialog buttons (only custom buttons support elev status)
 		firstStartup_InitState();
 		updateButtonState();
-		if (callbacks.navigated) if (!callbacks.navigated(hWnd)) {
+		if (cbcache.navigated) if (!cbcache.navigated(hWnd)) {
 			close();
 			break;
 		}
@@ -75,11 +76,12 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 	case TDN_DESTROYED:
 		this->hwnd = NULL;
 		this->isClosing = false;
+		this->ignoreCallbacks = false;
 		break;
 	case TDN_TIMER: {
 		ULONGLONG cost = nowms() - _start_time;
 		// user handler will be first invoked before the timeout check.
-		if (callbacks.timer) if (!callbacks.timer(cost)) {
+		if (cbcache.timer) if (!cbcache.timer(cost)) {
 			close();
 			break;
 		}
@@ -87,34 +89,43 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 	}
 		break;
 	case TDN_HELP:
-		if (callbacks.help) if (!callbacks.help()) close();
+		if (ignoreCallbacks) break;
+		if (cbcache.help) if (!cbcache.help()) close();
 		break;
 	case TDN_HYPERLINK_CLICKED:
-		if (callbacks.link) if (!callbacks.link(std::wstring((LPCWSTR)(LPVOID)lParam))) close();
+		if (ignoreCallbacks) break;
+		if (cbcache.link) if (!cbcache.link(std::wstring((LPCWSTR)(LPVOID)lParam))) close();
 		break;
 	case TDN_BUTTON_CLICKED:
-		if (isClosing) break;
-		if (callbacks.buttonClicked) if (!callbacks.buttonClicked((int)wParam)) return S_FALSE;
+		if (isClosing || ignoreCallbacks) break;
+		if (cbcache.buttonClicked) if (!cbcache.buttonClicked((int)wParam)) return S_FALSE;
 		break;
 	case TDN_VERIFICATION_CLICKED:
 		_temp_checked_cb = bool(wParam);
 		updateButtonState();
-		if (callbacks.checkboxChecked) if (!callbacks.checkboxChecked(_temp_checked_cb))
+		if (ignoreCallbacks) break;
+		if (cbcache.checkboxChecked) if (!cbcache.checkboxChecked(_temp_checked_cb)) {
+			ignoreCallbacks = true;
 			check_checkbox(!bool(wParam), true);
+			ignoreCallbacks = false;
+		}
 		break;
 	case TDN_RADIO_BUTTON_CLICKED:
 		do {
 			int prev = _temp_checked_radio;
 			_temp_checked_radio = int(wParam);
 			updateButtonState();
-			if (callbacks.radioChecked) if (!callbacks.radioChecked(_temp_checked_radio)) {
+			if (ignoreCallbacks) break;
+			if (cbcache.radioChecked) if (!cbcache.radioChecked(_temp_checked_radio)) {
+				ignoreCallbacks = true;
 				click_radio_button(prev);
+				ignoreCallbacks = false;
 			}
 		} while (0);
 		break;
 	case TDN_EXPANDO_BUTTON_CLICKED:
 		// we cannot expand or collapse dynamically
-		if (callbacks.expandorcollapse) callbacks.expandorcollapse(bool(wParam));
+		if (cbcache.expandorcollapse) cbcache.expandorcollapse(bool(wParam));
 		break;
 	default:
 		break;
@@ -285,6 +296,7 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	_temp_checked_radio = 0;
 	_temp_checked_cb = false;
 	isClosing = false;
+	ignoreCallbacks = false;
 	int nButtonTemp = 0, nRadioTemp = 0;
 	BOOL checkedTemp = FALSE;
 	auto res = TaskDialogIndirect(&runtime->c, &nButtonTemp, &nRadioTemp, &checkedTemp);
@@ -299,9 +311,11 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
 		newThis->unique_id = 0;
 		newThis->isClosing = false;
+		newThis->ignoreCallbacks = false;
 		newThis->nButton_ = nButtonTemp;
 		newThis->nRadioButton_ = nRadioTemp;
 		newThis->checked_ = checkedTemp;
+		newThis->hwnd = NULL;
 		managed.erase(local_id);
 	}
 	if (res == S_OK) return true;
@@ -408,6 +422,8 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTim
 				click_button(btn);
 			}
 	}
+	// to prevent if it is not closed
+	click_button(IDCANCEL);
 	return *this;
 }
 
