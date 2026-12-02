@@ -546,135 +546,6 @@ public:
 
 #pragma region Common controls. You should InitCommonControlsEx before using them.
 
-class StatusBar : public BaseSystemWindow {
-public:
-	static const LONG STYLE = WS_CHILD | WS_VISIBLE;
-	StatusBar(HWND parent, const std::wstring& text, int width, int height, int x = 0, int y = 0, LONG style = STYLE)
-		: BaseSystemWindow(parent, text, width, height, x, y, style) {
-	}
-	StatusBar() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE) {}
-	StatusBar(StatusBar&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
-		w32oop_ui_window_move_ctor_object(logical_parts, other)
-	{
-		w32oop_ui_window_move_value(is_simple, other);
-	}
-	StatusBar& operator=(StatusBar&& other) noexcept {
-		w32oop_ui_window_move_assignment_start(other);
-		w32oop_ui_window_move_super(BaseSystemWindow, other);
-		w32oop_ui_window_move_object(logical_parts, other);
-		w32oop_ui_window_move_value(is_simple, other);
-		w32oop_ui_window_move_assignment_end();
-	}
-	~StatusBar() override {}
-	inline void simple(bool isSimple) {
-		send(SB_SIMPLE, isSimple ? TRUE : FALSE, 0);
-		is_simple = isSimple;
-		if (!is_simple) apply_parts();
-	}
-	std::wstring text() const override {
-		return get_text(0);
-	}
-	std::wstring get_text(int part = 0) const;
-	void text(const std::wstring& t) override {
-		return set_text(SB_SIMPLEID, t);
-	}
-	void set_text(int index, const std::wstring& t);
-	void set_parts(int count, int* widths) {
-		if (count <= 0 || widths == nullptr) return;
-		logical_parts.assign(widths, widths + count);
-		apply_parts();
-	}
-protected:
-	const std::wstring get_class_name() const override {
-		return STATUSCLASSNAMEW;
-	}
-protected:
-	std::vector<int> logical_parts;
-	bool is_simple = false;
-
-	void apply_parts() {
-		if (logical_parts.empty() || is_simple) return;
-		std::vector<int> edges(logical_parts.size());
-		for (size_t i = 0; i < logical_parts.size(); ++i) {
-			edges[i] = (logical_parts[i] < 0) ? logical_parts[i] : scaled(logical_parts[i]);
-		}
-		send(SB_SETPARTS, static_cast<int>(edges.size()), (LPARAM)edges.data());
-	}
-	void onDpiChanged(EventData&) {
-		apply_parts();
-	}
-	void handleDangerMessages(EventData&);
-	virtual void setup_event_handlers() override {
-		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
-		WINDOW_add_handler(WM_DPICHANGED_BEFOREPARENT, onDpiChanged);
-		WINDOW_add_handler(SB_GETTEXTW, handleDangerMessages);
-		WINDOW_add_handler(SB_GETTEXTA, handleDangerMessages);
-		WINDOW_add_handler(SB_GETTIPTEXTW, handleDangerMessages);
-		WINDOW_add_handler(SB_GETTIPTEXTA, handleDangerMessages);
-	}
-};
-
-class TrackBar : public BaseSystemWindow {
-public:
-	static const LONG STYLE = WS_CHILD | WS_VISIBLE | TBS_ENABLESELRANGE | TBS_NOTIFYBEFOREMOVE;
-	TrackBar(HWND parent, int width, int height, int x = 0, int y = 0, LONG style = STYLE)
-		: BaseSystemWindow(parent, L"", width, height, x, y, style) {
-	}
-	TrackBar() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE) {}
-	TrackBar(TrackBar&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
-		w32oop_ui_window_move_ctor_object(callback, other)
-	{}
-	TrackBar& operator=(TrackBar&& other) noexcept {
-		w32oop_ui_window_move_assignment_start(other);
-		w32oop_ui_window_move_super(BaseSystemWindow, other);
-		w32oop_ui_window_move_object(callback, other);
-		w32oop_ui_window_move_assignment_end();
-	}
-	~TrackBar() override {}
-protected:
-	const std::wstring get_class_name() const override {
-		return TRACKBAR_CLASSW;
-	}
-protected:
-	virtual void setup_event_handlers() override {
-		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
-		WINDOW_add_notification_handler(TRBN_THUMBPOSCHANGING, onThumbPosChanging);
-	}
-public:
-	void set_range(int min_, int max_) {
-		send(TBM_SETRANGE, TRUE, MAKELONG(min_, max_));
-	}
-	void set_page_size(int size) {
-		send(TBM_SETPAGESIZE, 0, size);
-	}
-	void set_selection(int min_, int max_) {
-		send(TBM_SETSEL, 0, MAKELONG(min_, max_));
-	}
-	void set_tick_frequency(int freq) {
-		send(TBM_SETTICFREQ, freq, 0);
-	}
-	void set_ticks(int ticks) {
-		send(TBM_SETTIC, 0, ticks);
-	}
-	void pos(int pos) {
-		send(TBM_SETPOS, TRUE, pos);
-	}
-	int pos() const {
-		return (int)send(TBM_GETPOS, 0, 0);
-	}
-protected:
-	std::function<void(EventData&)> callback;
-	void onThumbPosChanging(EventData& ev) {
-		if (!callback) return;
-		callback(ev);
-		if (ev.defaultPrevented()) ev.returnValue(TRUE);
-	}
-public:
-	void onbeforechange(std::function<void(EventData&)> callback2) {
-		this->callback = callback2;
-	}
-};
-
 class ListView : public BaseSystemWindow {
 public:
 	enum class View { Icon, SmallIcon, List, Report };
@@ -953,6 +824,136 @@ private:
 	void sync_item_count(bool keepScroll);
 };
 
+class StatusBar : public BaseSystemWindow {
+public:
+	static const LONG STYLE = WS_CHILD | WS_VISIBLE;
+	StatusBar(HWND parent, const std::wstring& text, int width, int height, int x = 0, int y = 0, LONG style = STYLE)
+		: BaseSystemWindow(parent, text, width, height, x, y, style) {
+	}
+	StatusBar() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE) {}
+	StatusBar(StatusBar&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
+		w32oop_ui_window_move_ctor_object(logical_parts, other)
+	{
+		w32oop_ui_window_move_value(is_simple, other);
+	}
+	StatusBar& operator=(StatusBar&& other) noexcept {
+		w32oop_ui_window_move_assignment_start(other);
+		w32oop_ui_window_move_super(BaseSystemWindow, other);
+		w32oop_ui_window_move_object(logical_parts, other);
+		w32oop_ui_window_move_value(is_simple, other);
+		w32oop_ui_window_move_assignment_end();
+	}
+	~StatusBar() override {}
+	inline void simple(bool isSimple) {
+		send(SB_SIMPLE, isSimple ? TRUE : FALSE, 0);
+		is_simple = isSimple;
+		if (!is_simple) apply_parts();
+	}
+	std::wstring text() const override {
+		return get_text(0);
+	}
+	std::wstring get_text(int part = 0) const;
+	void text(const std::wstring& t) override {
+		return set_text(SB_SIMPLEID, t);
+	}
+	void set_text(int index, const std::wstring& t);
+	void set_parts(int count, int* widths) {
+		if (count <= 0 || widths == nullptr) return;
+		logical_parts.assign(widths, widths + count);
+		apply_parts();
+	}
+protected:
+	const std::wstring get_class_name() const override {
+		return STATUSCLASSNAMEW;
+	}
+protected:
+	std::vector<int> logical_parts;
+	bool is_simple = false;
+
+	void apply_parts() {
+		if (logical_parts.empty() || is_simple) return;
+		std::vector<int> edges(logical_parts.size());
+		for (size_t i = 0; i < logical_parts.size(); ++i) {
+			edges[i] = (logical_parts[i] < 0) ? logical_parts[i] : scaled(logical_parts[i]);
+		}
+		send(SB_SETPARTS, static_cast<int>(edges.size()), (LPARAM)edges.data());
+	}
+	void onDpiChanged(EventData&) {
+		apply_parts();
+	}
+	void handleDangerMessages(EventData&);
+	virtual void setup_event_handlers() override {
+		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
+		WINDOW_add_handler(0x02E2, onDpiChanged); // WM_DPICHANGED_BEFOREPARENT ; to be compatible with old WINVER
+		WINDOW_add_handler(SB_GETTEXTW, handleDangerMessages);
+		WINDOW_add_handler(SB_GETTEXTA, handleDangerMessages);
+		WINDOW_add_handler(SB_GETTIPTEXTW, handleDangerMessages);
+		WINDOW_add_handler(SB_GETTIPTEXTA, handleDangerMessages);
+	}
+};
+
+class TrackBar : public BaseSystemWindow {
+public:
+	static const LONG STYLE = WS_CHILD | WS_VISIBLE | TBS_ENABLESELRANGE | TBS_NOTIFYBEFOREMOVE;
+	TrackBar(HWND parent, int width, int height, int x = 0, int y = 0, LONG style = STYLE)
+		: BaseSystemWindow(parent, L"", width, height, x, y, style) {
+	}
+	TrackBar() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE) {}
+	TrackBar(TrackBar&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
+		w32oop_ui_window_move_ctor_object(callback, other)
+	{
+	}
+	TrackBar& operator=(TrackBar&& other) noexcept {
+		w32oop_ui_window_move_assignment_start(other);
+		w32oop_ui_window_move_super(BaseSystemWindow, other);
+		w32oop_ui_window_move_object(callback, other);
+		w32oop_ui_window_move_assignment_end();
+	}
+	~TrackBar() override {}
+protected:
+	const std::wstring get_class_name() const override {
+		return TRACKBAR_CLASSW;
+	}
+protected:
+	virtual void setup_event_handlers() override {
+		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
+		WINDOW_add_notification_handler(TRBN_THUMBPOSCHANGING, onThumbPosChanging);
+	}
+public:
+	void set_range(int min_, int max_) {
+		send(TBM_SETRANGE, TRUE, MAKELONG(min_, max_));
+	}
+	void set_page_size(int size) {
+		send(TBM_SETPAGESIZE, 0, size);
+	}
+	void set_selection(int min_, int max_) {
+		send(TBM_SETSEL, 0, MAKELONG(min_, max_));
+	}
+	void set_tick_frequency(int freq) {
+		send(TBM_SETTICFREQ, freq, 0);
+	}
+	void set_ticks(int ticks) {
+		send(TBM_SETTIC, 0, ticks);
+	}
+	void pos(int pos) {
+		send(TBM_SETPOS, TRUE, pos);
+	}
+	int pos() const {
+		return (int)send(TBM_GETPOS, 0, 0);
+	}
+protected:
+	std::function<void(EventData&)> callback;
+	void onThumbPosChanging(EventData& ev) {
+		if (!callback) return;
+		callback(ev);
+		if (ev.defaultPrevented()) ev.returnValue(TRUE);
+	}
+public:
+	void onbeforechange(std::function<void(EventData&)> callback2) {
+		this->callback = callback2;
+	}
+};
+
 #pragma endregion
 
 
@@ -972,6 +973,7 @@ public:
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
 			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
+		uiFont(L"Consolas"),
 		_logical_width(width), _logical_height(height), parent_window(ownerWindow)
 	{
 		set_framework_dpi_virtualization(false);
@@ -980,12 +982,14 @@ public:
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
 			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
+		uiFont(L"Consolas"),
 		_logical_width(width), _logical_height(height), parent_window(ownerWindow)
 	{
 		set_framework_dpi_virtualization(false);
 	};
 	InputDialog(InputDialog&& other) noexcept : w32oop_ui_window_move_ctor_super(Window, other),
 		w32oop_ui_window_move_ctor_object(prompt, other),
+		w32oop_ui_window_move_ctor_object(staticVirtualA11yHelper, other),
 		w32oop_ui_window_move_ctor_object(editBox, other),
 		w32oop_ui_window_move_ctor_object(accept, other),
 		w32oop_ui_window_move_ctor_object(reject, other),
@@ -996,8 +1000,10 @@ public:
 		w32oop_ui_window_move_value(_logical_height, other);
 		w32oop_ui_window_move_value(parent_window, other);
 		w32oop_ui_window_move_object(promptFont, other);
+		w32oop_ui_window_move_object(uiFont, other);
 		w32oop_ui_window_move_value(rejected, other);
 		w32oop_ui_window_move_value(isActive, other);
+		w32oop_ui_window_move_value(noEditTopmostState, other);
 		w32oop_ui_window_move_value(isCreated, other);
 		w32oop_ui_window_move_value(_usePassmode, other);
 	}
@@ -1005,6 +1011,7 @@ public:
 		w32oop_ui_window_move_assignment_start(other);
 		w32oop_ui_window_move_super(Window, other);
 		w32oop_ui_window_move_object(prompt, other);
+		w32oop_ui_window_move_object(staticVirtualA11yHelper, other);
 		w32oop_ui_window_move_object(editBox, other);
 		w32oop_ui_window_move_object(accept, other);
 		w32oop_ui_window_move_object(reject, other);
@@ -1014,8 +1021,10 @@ public:
 		w32oop_ui_window_move_value(_logical_height, other);
 		w32oop_ui_window_move_value(parent_window, other);
 		w32oop_ui_window_move_object(promptFont, other);
+		w32oop_ui_window_move_object(uiFont, other);
 		w32oop_ui_window_move_value(rejected, other);
 		w32oop_ui_window_move_value(isActive, other);
+		w32oop_ui_window_move_value(noEditTopmostState, other);
 		w32oop_ui_window_move_value(isCreated, other);
 		w32oop_ui_window_move_value(_usePassmode, other);
 		w32oop_ui_window_move_assignment_end();
@@ -1035,11 +1044,14 @@ protected:
 	HWND new_window() override;
 	void register_class_if_needed() override;
 	std::wstring prompt;
+	Static staticVirtualA11yHelper;
 	Edit editBox;
 	Button accept, reject;
 	w32FontHandle promptFont;
+	Font uiFont;
 	bool rejected = true;
 	bool isActive = true;
+	bool noEditTopmostState = false;
 	bool isCreated = false;
 	bool _usePassmode = false;
 	std::wstring textBuffer;
@@ -1053,16 +1065,18 @@ protected:
 	void onNcCalcSize(EventData& ev);
 	void onNcActivate(EventData& ev);
 	void onSetCursor(EventData& ev);
+	void onGetMinMax(EventData& ev);
 	void onLButtonUp(EventData& ev);
 
 	virtual void setup_event_handlers() override {
 		WINDOW_add_handler(WM_PAINT, paint);
 		WINDOW_add_handler(WM_NCHITTEST, onHittest);
-		WINDOW_add_handler(WM_WINDOWPOSCHANGED, doLayout);
-		WINDOW_add_handler(WM_DPICHANGED, onDpiChanged);
+		WINDOW_add_handler(WM_SIZE, doLayout);
+		WINDOW_add_handler(0x02E0, onDpiChanged); // WM_DPICHANGED
 		WINDOW_add_handler(WM_NCCALCSIZE, onNcCalcSize);
 		WINDOW_add_handler(WM_NCACTIVATE, onNcActivate);
 		WINDOW_add_handler(WM_SETCURSOR, onSetCursor);
+		WINDOW_add_handler(WM_GETMINMAXINFO, onGetMinMax);
 		WINDOW_add_handler(WM_LBUTTONUP, onLButtonUp);
 		WINDOW_add_handler(WM_CLOSE, [this](EventData&) { textBuffer = editBox.text(); });
 	}
@@ -1071,6 +1085,8 @@ protected:
 		UNREFERENCED_PARAMETER(h);
 		return (x >= w - s(40) && x <= w) && (y >= 0 && y < s(40));
 	}
+
+	void updateA11yHelper();
 
 	template <InputDialog_ValueTypes value_type>
 	std::wstring str(value_type value) {
@@ -1083,8 +1099,17 @@ public:
 		// 设置UI元素显示提示和默认值
 		if (!isCreated) create();
 		if (!prompt.empty()) setPrompt(prompt);
-		std::wstring strValue = str(default_value.value());
-		if (default_value.has_value()) setText(strValue);
+		else setPrompt(L"Please input content");
+		std::wstring strValue;
+		if (default_value.has_value()) {
+			strValue = str(default_value.value());
+			setText(strValue);
+		}
+
+		HWND ancestor = GetParent(hwnd);
+		if (ancestor == hwnd || ancestor == GetDesktopWindow()) ancestor = NULL;
+		BOOL previousState = ancestor && IsWindowEnabled(ancestor);
+		noEditTopmostState = (ancestor && (GetWindowLongPtrW(ancestor, GWL_EXSTYLE) & WS_EX_TOPMOST));
 
 		show();
 		focus();
@@ -1092,9 +1117,6 @@ public:
 		if (default_value.has_value()) {
 			editBox.send(EM_SETSEL, (WPARAM)strValue.size(), (LPARAM)strValue.size());
 		}
-		HWND ancestor = GetParent(hwnd);
-		if (ancestor == hwnd || ancestor == GetDesktopWindow()) ancestor = NULL;
-		BOOL previousState = ancestor && IsWindowEnabled(ancestor);
 		if (modal && ancestor) EnableWindow(ancestor, FALSE);
 		util::RAIIHelper _reenable([modal, ancestor, previousState] {
 			if (modal && ancestor) {
@@ -1115,14 +1137,29 @@ public:
 		}
 	}
 	std::wstring getPrompt() const { return prompt; }
-	void setPrompt(std::wstring new_value) { prompt = new_value; update(); }
+	void setPrompt(std::wstring new_value) {
+		prompt = new_value;
+		if (isCreated) {
+			updateA11yHelper();
+			update();
+		}
+	}
 	std::wstring getText() const { return textBuffer; }
 	// If you set these texts DO NOT forget to create() first
-	void setText(std::wstring text) { editBox.text(text); }
+	void setText(std::wstring text) {
+		if (!isCreated) throw window_not_initialized_exception();
+		editBox.text(text);
+	}
 	void setMultiple(bool multiple = true);
 	// If you set these texts DO NOT forget to create() first
-	void setAcceptButtonText(std::wstring t) { accept.text(t); }
-	void setRejectButtonText(std::wstring t) { reject.text(t); }
+	void setAcceptButtonText(std::wstring t) {
+		if (!isCreated) throw window_not_initialized_exception();
+		accept.text(t);
+	}
+	void setRejectButtonText(std::wstring t) {
+		if (!isCreated) throw window_not_initialized_exception();
+		reject.text(t);
+	}
 	// If you set these texts DO NOT forget to create() first
 	void setButtonsText(std::wstring a, std::wstring b) {
 		setAcceptButtonText(a);

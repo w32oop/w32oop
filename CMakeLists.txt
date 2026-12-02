@@ -40,6 +40,7 @@ set(W32OOP_SOURCES
     System/Hooks.cpp
     System/Registry.cpp
     System/Service.cpp
+    Utility/Memory.cpp
 )
 
 if (MSVC)

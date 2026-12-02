@@ -30,6 +30,16 @@ static const std::vector<MyExample> Examples{
 	MyExample(L"TrackBar", [](HWND parent) { return std::make_shared<TrackBarExample>(parent); }),
 	MyExample(L"StatusBar", [](HWND parent) { return std::make_shared<StatusBarExample>(parent); }),
 	MyExample(L"---", [](HWND) { return nullptr; }),
+	MyExample(L"InputDialog", [](HWND parent) {
+		InputDialog dlg(parent, L"Dialog Title", 500, 200);
+		dlg.create();
+		dlg.setMultiple();
+		auto value = dlg.getInput<std::wstring>(L"Please input. Can multiple.", L"Default\r\npresent");
+		dialog::TaskDialog().owner(parent).title(L"Input result").main_instruction(L"This is your input:")
+			.content(value.value_or(L"You didn't input or cancelled input")).icon(TD_INFORMATION_ICON)
+			.closable().show();
+		return nullptr;
+	}),
 	MyExample(L"TaskDialog", [](HWND parent) { return std::make_shared<TaskDialogExample>(parent); }),
 	MyExample(L"---", [](HWND) { return nullptr; }),
 	MyExample(L"Benchmark", [](HWND hwnd) {

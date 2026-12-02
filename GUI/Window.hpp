@@ -314,6 +314,7 @@ public:
 	long long user = 0; // 用户数据
 
 public:
+	// 在多个线程中同时调用create的行为是未定义的（what do you want to do??），请始终确保一个窗口对应一个图形用户界面线程
 	virtual void create() final;
 	virtual void create(
 		const std::wstring& title,

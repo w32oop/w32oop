@@ -78,6 +78,9 @@
     <ClCompile Include="..\..\..\System\Clipboard.cpp">
       <Filter>w32oop</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\Utility\Memory.cpp">
+      <Filter>w32oop</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="app.manifest">
@@ -249,6 +252,9 @@
     </ClInclude>
     <ClInclude Include="..\..\..\System\Clipboard.hpp">
       <Filter>w32oop</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Utility\CaesarString.hpp">
+      <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

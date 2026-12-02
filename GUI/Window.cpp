@@ -1,6 +1,7 @@
 ﻿#include "Window.hpp"
 #include "LayoutManager.hpp"
 #include "../Utility/RAII.hpp"
+#include "../Utility/Memory.hpp"
 #include "../Utility/StringUtil/converts.hpp"
 #include "../System/Hooks.hpp"
 using namespace std;
@@ -10,11 +11,13 @@ using namespace w32oop::ui;
 #pragma warning(push)
 #pragma warning(disable: 4458)
 
+
 static BOOL CALLBACK GetAllChildWindows__EnumChildProc(HWND hwndChild, LPARAM lParam) {
 	std::vector<HWND>* pChildHandles = reinterpret_cast<std::vector<HWND>*>(lParam);
 	pChildHandles->push_back(hwndChild);
 	return TRUE;
 }
+
 std::vector<HWND> w32oop::ui::GetAllChildWindows(HWND hParent) {
 	std::vector<HWND> childHandles;
 	EnumChildWindows(hParent, GetAllChildWindows__EnumChildProc, reinterpret_cast<LPARAM>(&childHandles));
@@ -246,7 +249,7 @@ void Window::update_dpi_scale_factor(float new_factor, bool _Indirect) {
 	//			if (!managed.contains(hwnd)) continue;
 	//		}
 	//		// send a framework-reserved message to update the factor
-	//		::SendMessageW(hwnd, WM_DPICHANGED_AFTERPARENT)
+	//		::SendMessageW(hwnd, 0x02E3) // WM_DPICHANGED_AFTERPARENT
 	//	}
 	//	catch (...) {}
 	//}
@@ -569,7 +572,8 @@ void Window::font(HFONT font) {
 void Window::update_font() {
 	validate_hwnd();
 	validate_thread();
-	get_font_object().scale_factor(get_dpi_scale_factor());
+	if (is_framework_dpi_virtualization_allowed())
+		get_font_object().scale_factor(get_dpi_scale_factor());
 	SendMessageW(hwnd, WM_SETFONT, (WPARAM)get_render_font(), TRUE);
 }
 
@@ -706,7 +710,8 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 			NMHDR* ptrhdr = (NMHDR*)lParam;
 			// 检查内存地址是否有效（这是为了提升程序的安全性）。
 			NMHDR hdr{};
-			bool success = ReadProcessMemory(GetCurrentProcess(), ptrhdr, &hdr, sizeof(NMHDR), nullptr);
+			bool success = w32oop::util::memory::ReadProcessMemory2(
+				GetCurrentProcess(), ptrhdr, &hdr, sizeof(NMHDR), nullptr);
 			if (!success) {
 				// the message is evil!!
 				if (get_global_option(Option_DebugMode)) {
@@ -766,7 +771,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		if (_MyLayoutManager) _MyLayoutManager->doLayout();
 		break;
 		
-	case WM_DPICHANGED_BEFOREPARENT:
+	case 0x02E2:
 		{
 			if (!is_framework_dpi_virtualization_allowed()) break;
 			update_dpi_scale_factor((float)internal::get_window_dpi(hwnd) / 96.0f, false);
@@ -1085,7 +1090,7 @@ void Window::onDestroy() {}
 
 void Window::m_onCreated() {
 	// 这个由于需要修改返回值不能塞到InternalWndProc
-	addEventListener(WM_DPICHANGED, [this](EventData& ev) {
+	addEventListener(0x02E0, [this](EventData& ev) { // WM_DPICHANGED
 		if (!is_framework_dpi_virtualization_allowed()) return;
 		update_dpi_scale_factor((float)HIWORD(ev.wParam) / 96.0f, false);
 		// 顶层窗口按系统建议的矩形调整物理尺寸，保持逻辑尺寸不变。

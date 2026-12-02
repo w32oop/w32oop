@@ -185,6 +185,7 @@
     <ClCompile Include="..\..\..\System\Hooks.cpp" />
     <ClCompile Include="..\..\..\System\Registry.cpp" />
     <ClCompile Include="..\..\..\System\Service.cpp" />
+    <ClCompile Include="..\..\..\Utility\Memory.cpp" />
     <ClCompile Include="ExampleApp.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -222,6 +223,7 @@
     <ClInclude Include="..\..\..\System\Hooks.hpp" />
     <ClInclude Include="..\..\..\System\Registry.hpp" />
     <ClInclude Include="..\..\..\System\Service.hpp" />
+    <ClInclude Include="..\..\..\Utility\CaesarString.hpp" />
     <ClInclude Include="..\..\..\Utility\def.hpp" />
     <ClInclude Include="..\..\..\Utility\ErrCheck.hpp" />
     <ClInclude Include="..\..\..\Utility\Memory.hpp" />

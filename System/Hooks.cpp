@@ -1,8 +1,10 @@
 ﻿#include "Hooks.hpp"
 #include <array>
 #include <utility>
+#include "../Utility/CaesarString.hpp"
 #include "../Utility/Memory.hpp"
 using namespace std;
+using w32oop::util::caesar::es;
 
 
 LRESULT w32oop::system::Hook::cb(int nCode, WPARAM wParam, LPARAM lParam, long long userdata) {
@@ -20,48 +22,13 @@ static HMODULE GetU32() {
 	return u32;
 }
 
-class HookStringTable_t {
-	class es {
-	private:
-		std::atomic<bool> did_;
-		std::mutex mutex;
-		std::string str;
-		signed char password;
-	public:
-		es(std::string str2, signed char pass) {
-			did_ = false;
-			this->str = str2;
-			this->password = pass;
-		}
-	private:
-		void d() {
-			if (did_) return;
-			std::lock_guard gg(mutex);
-			if (did_) return;
-			for (auto& i : str) i = (decltype(str)::value_type)((unsigned char)(i) - (unsigned char)(password));
-			did_ = true;
-		}
-	public:
-		inline bool did() const {
-			return did_;
-		}
-		inline const std::string& data() const {
-			return str;
-		}
-		operator const char*() {
-			if (!did_) d();
-			return str.c_str();
-		}
+namespace {
+	struct HookStringTable_t {
+		es sh = es("Ykz]otju}yNuuqK~]", 6);
+		es cn = es("JhssUl\x7f{OvvrL\x7f", 7);
+		es uh = es("Mf`ggcOaf\\gok@ggc=p", -8);
 	};
-
-public:
-	HookStringTable_t() {}
-
-public:
-	es sh = es("Ykz]otju}yNuuqK~]", 6);
-	es cn = es("JhssUl\x7f{OvvrL\x7f", 7);
-	es uh = es("Mf`ggcOaf\\gok@ggc=p", -8);
-};
+}
 
 static HookStringTable_t str;
 

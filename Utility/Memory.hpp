@@ -14,6 +14,22 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 namespace w32oop::util::memory {
 	w32oop_declare_exception_class(memory_check_failed);
 
+	_Success_(return != FALSE) BOOL ReadProcessMemory2(
+		_In_ HANDLE hProcess,
+		_In_ LPCVOID lpBaseAddress,
+		_Out_writes_bytes_to_(nSize, *lpNumberOfBytesRead) LPVOID lpBuffer,
+		_In_ SIZE_T nSize,
+		_Out_opt_ SIZE_T * lpNumberOfBytesRead
+	);
+
+	_Success_(return != FALSE) BOOL WriteProcessMemory2(
+		_In_ HANDLE hProcess,
+		_In_ LPVOID lpBaseAddress,
+		_In_reads_bytes_(nSize) LPCVOID lpBuffer,
+		_In_ SIZE_T nSize,
+		_Out_opt_ SIZE_T * lpNumberOfBytesWritten
+	);
+
 	template<std::size_t size>
 	class MemoryChecker : public w32Object {
 	public:
@@ -28,7 +44,7 @@ namespace w32oop::util::memory {
 		std::unique_ptr<char[]> read(void* address) {
 			auto buffer = std::make_unique<char[]>(size);
 			SIZE_T nRead = 0;
-			if (!ReadProcessMemory(GetCurrentProcess(), address, buffer.get(), size, &nRead) || nRead != size) {
+			if (!ReadProcessMemory2(GetCurrentProcess(), address, buffer.get(), size, &nRead) || nRead != size) {
 				throw memory_check_failed_exception();
 			}
 			return buffer;
@@ -45,7 +61,7 @@ namespace w32oop::util::memory {
 
 		void write(void* address, const void* value) {
 			SIZE_T nWritten = 0;
-			if (!WriteProcessMemory(GetCurrentProcess(), address, value, size, &nWritten) || nWritten != size) {
+			if (!WriteProcessMemory2(GetCurrentProcess(), address, value, size, &nWritten) || nWritten != size) {
 				throw memory_check_failed_exception();
 			}
 		}

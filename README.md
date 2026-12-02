@@ -38,6 +38,7 @@ C++ Win32 Object-Oriented Programming Framework
     - [x] [converts](./Utility/StringUtil/converts.hpp) (ACP <=> UTF16)
     - [x] [encodings](./Utility/StringUtil/encodings.hpp) (UTF8 <=> UTF16)
     - [x] [operations](./Utility/StringUtil/operations.hpp) (`replace`, `split`, `trim`)
+  - [x] [Caesar String Internal Utility](./Utility/CaesarString.hpp)
   - [x] [ErrorChecker](./Utility/ErrCheck.hpp)
   - [x] [Memory Utility](./Utility/Memory.hpp)
   - [x] [Property](./Utility/Property.hpp)
