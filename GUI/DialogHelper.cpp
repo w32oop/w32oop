@@ -464,6 +464,5 @@ bool w32oop::ui::dialog::confirm(HWND hwnd, std::wstring content, std::wstring t
 std::optional<std::wstring> w32oop::ui::dialog::prompt(
 	HWND hwnd, std::wstring promptText, std::wstring defaultValue, std::wstring title
 ) {
-	w32oop::ui::foundation::InputDialog dlg(hwnd, title);
-	return dlg.getInput<std::wstring>(promptText, defaultValue);
+	return w32oop::ui::foundation::InputDialog(hwnd, title).getInput<std::wstring>(promptText, defaultValue);
 }

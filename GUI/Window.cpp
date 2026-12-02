@@ -110,7 +110,7 @@ const wstring Window::get_class_name() const
 {
 	auto& type = typeid(*this);
 	std::wstring className = w32oop::util::str::converts::str_wstr(
-		type.name() + "#(C++ Window):"s +
+		type.name() + "#"s +
 #ifdef _MSVC_LANG
 		type.raw_name()
 #else

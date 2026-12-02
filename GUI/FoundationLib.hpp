@@ -1083,11 +1083,15 @@ public:
 		// 设置UI元素显示提示和默认值
 		if (!isCreated) create();
 		if (!prompt.empty()) setPrompt(prompt);
-		if (default_value.has_value()) setText(str(default_value.value()));
+		std::wstring strValue = str(default_value.value());
+		if (default_value.has_value()) setText(strValue);
 
 		show();
 		focus();
 		editBox.focus();
+		if (default_value.has_value()) {
+			editBox.send(EM_SETSEL, (WPARAM)strValue.size(), (LPARAM)strValue.size());
+		}
 		HWND ancestor = GetParent(hwnd);
 		if (ancestor == hwnd || ancestor == GetDesktopWindow()) ancestor = NULL;
 		BOOL previousState = ancestor && IsWindowEnabled(ancestor);
