@@ -624,7 +624,6 @@ void Window::destroy() {
 		if (get_global_option(Option_DebugMode)) {
 			OutputDebugStringW((std::wstring(L"[w32oop::ui::Window] Failed to destroy window ")
 				+ std::to_wstring((UINT_PTR)hwnd)).c_str());
-			DebugBreak();
 		}
 		throw window_destroy_failure_exception("Unable to destroy window");
 	}
@@ -917,17 +916,14 @@ void Window::dispatchEventForWindow(EventData& data) {
 }
 
 Window::~Window() {
-	if (setup_info) {
-		delete setup_info;
-		setup_info = nullptr;
-	}
-	if (hwnd) destroy();
-	{
-		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
-		if (managed.contains(hwnd)) {
-			managed.erase(hwnd);
+	try {
+		if (setup_info) {
+			delete setup_info;
+			setup_info = nullptr;
 		}
+		if (hwnd) destroy();
 	}
+	catch (...) {}
 }
 
 int Window::run() {
