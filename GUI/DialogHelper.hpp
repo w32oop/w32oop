@@ -79,7 +79,9 @@ namespace w32oop::ui::dialog::internal {
 		int _temp_checked_radio = 0;
 		bool _temp_checked_cb = false;
 		bool isClosing = false;
-		bool ignoreCallbacks = false;
+		struct {
+			int32_t checkbox = 0; // ignore checkbox callbacks
+		} ignoreCallbacksCounter;
 		BOOL checked_ = FALSE;
 		ULONGLONG _start_time = 0;
 		LONG_PTR unique_id = 0;
@@ -133,6 +135,7 @@ namespace w32oop::ui::dialog {
 		TaskDialog(const TaskDialog&) = delete;
 		TaskDialog& operator=(const TaskDialog&) = delete;
 		TaskDialog(TaskDialog&& other) noexcept : internal::TaskDialogConfigurationCentral(std::move(other)), internal::TaskDialogExtRuntimeData(std::move(other)) {
+			((internal::TaskDialogExtRuntimeData&&)other) = {};
 			if (unique_id) AssocateSelfWithManaged();
 		};
 		TaskDialog& operator=(TaskDialog&& other) noexcept {
@@ -141,7 +144,7 @@ namespace w32oop::ui::dialog {
 				if (unique_id) DetachSelfWithManaged();
 				internal::TaskDialogConfigurationCentral::operator=(std::move(other));
 				internal::TaskDialogExtRuntimeData::operator=(std::move(other));
-				*((internal::TaskDialogExtRuntimeData*)&other) = {}; // so we do not get stack overflow
+				((internal::TaskDialogExtRuntimeData&&)other) = {}; // so we do not get stack overflow; if directly use `other = {}` then stack will be f**ked
 				if (unique_id) AssocateSelfWithManaged();
 			}
 			return *this;
@@ -249,6 +252,10 @@ namespace w32oop::ui::dialog {
 		TaskDialog& content(std::wstring value, bool noResize = false);
 		TaskDialog& footer(std::wstring value, bool noResize = false);
 		TaskDialog& extra_content(std::wstring value, bool noResize = false);
+		// alias for compatibility
+		inline TaskDialog& main_instruction(std::wstring value, bool noResize = false) {
+			return instruction(value, noResize);
+		}
 
 		// the following content cannot be updated dynamically
 		DECLARE_SETTER(checkbox_text, strConfig.checkbox);
@@ -273,9 +280,25 @@ namespace w32oop::ui::dialog {
 			if (button == radio_buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
 			return *button;
 		}
+		const Button& getButtonById(int id) const {
+			auto button = std::find_if(buttons.begin(), buttons.end(), [id](const Button& btn) { return btn.id == id; });
+			if (button == buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			return *button;
+		}
+		const Button& getRadioButtonById(int id) const {
+			auto button = std::find_if(radio_buttons.begin(), radio_buttons.end(), [id](const Button& btn) { return btn.id == id; });
+			if (button == radio_buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			return *button;
+		}
 		bool shouldEnableButton(const Button& btn) const;
 
 	public:
+		inline const Button::ButtonAttributes& get_button_attributes(int id) const {
+			return getButtonById(id).attributes;
+		}
+		inline const Button::ButtonAttributes& get_radio_button_attributes(int id) const {
+			return getRadioButtonById(id).attributes;
+		}
 		inline TaskDialog& set_button_attributes(int id, Button::ButtonAttributes newAttr) {
 			auto& btn = getButtonById(id);
 			btn.attributes = newAttr;
@@ -355,7 +378,7 @@ namespace w32oop::ui::dialog {
 		// callback: return true = normal continue; return false = rollback checkbox state
 		// arg: the new checked state
 		DECLARE_CALLBACK_SETTER(onCheckboxChecked, checkboxChecked);
-		// callback: return true = normal continue; return false = rollback radio state
+		// callback: return true = normal continue; return false = normal continue
 		// arg: the id of the new radio button checked
 		DECLARE_CALLBACK_SETTER(onRadioChecked, radioChecked);
 		// callback: return true = normal continue; return false = normal continue
@@ -404,17 +427,21 @@ namespace w32oop::ui::dialog {
 		bool navigate();
 		// click a button
 		bool click_button(int btnId);
+	protected:
 		// click a radio button
+		// This function is too bugful, so we disabled it for public users, please avoid use it because it leads to very strange events
 		bool click_radio_button(int btnId);
+	public:
 		// click checkbox
 		bool check_checkbox(bool check = true, bool focus = false);
 		// enable or disable a button.
+		// Not recommended to manually call for **your** buttons -- in this case please use `disabled` attribute
+		// However if you want to control the common buttons you have to use this.
 		inline bool set_button_enabled(int btnId, bool enabled = true) {
 			return send(TDM_ENABLE_BUTTON, (WPARAM)btnId, enabled ? 1 : 0);
 		}
 		// enable or disable a radio button.
-		// Not recommended to manually call for **your** buttons -- in this case please use `disabled` attribute
-		// However if you want to control the common buttons you have to use this.
+		// avoid call this manually; set the button attributes instead
 		inline bool set_radio_button_enabled(int btnId, bool enabled = true) {
 			return send(TDM_ENABLE_RADIO_BUTTON, (WPARAM)btnId, enabled ? 1 : 0);
 		}

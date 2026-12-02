@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "../../../w32use.hpp"
+#pragma optimize("",off)
 
 class TaskDialogExample : public ChildControlWindow {
 public:
@@ -123,7 +124,8 @@ protected:
 						.content(L"You will be unable to close unless you read agreement!\n"
 							L"<a href=\"read\">Read agreement</a>\n")
 						.extra_content(L"You can <a href=\"x\">Click me</a> to force close!\nA lot of"
-							L" text is here.\ntext...\ntext text...\ntext text text......")
+							L" text is here.\ntext...\ntext text...\ntext text text......\nYou can <a "
+							L"href=\"mdf\">Modify the 0x203</a>")
 						.checkbox_text(L"I don't agree the agreement")
 						.default_checked()
 						.common_buttons(TDCBF_CANCEL_BUTTON)
@@ -133,11 +135,22 @@ protected:
 						} })
 						.add_radio_button({ 0x201, L"I have viewed the agreement", { .disabled = true } })
 						.add_radio_button({ 0x202, L"I have not viewed the agreement" })
+						.add_radio_button({ 0x203, L"Option 3", { .disabled = true, .checkbox_required = true } })
 						.default_radio_button(0x202)
 						.onButtonClicked([&d](int id) {
 							if (id == 0x101) return true;
 							dialog::alert(d.get_window_handle(), L"You are clicking " + std::to_wstring(id));
 							return false;
+						})
+						.onRadioChecked([&d](int id) {
+							if (id == 0x203) {
+								dialog::TaskDialog().title(L"text").icon(dialog::TaskDialog::Icon::Information)
+									.main_instruction(L"Chose 0x203")
+									.common_buttons(TDCBF_CANCEL_BUTTON)
+									.owner(d.get_window_handle()).show();
+								return false;
+							}
+							return true;
 						})
 						.onCheckboxChecked([&d](bool checked) {
 							if (!checked) {
@@ -158,6 +171,11 @@ protected:
 							if (link == L"read") {
 								if (dialog::confirm(d.get_window_handle(), L"Here is the agreement content"))
 									d.onCheckboxChecked(nullptr).check_checkbox(false);
+							}
+							if (link == L"mdf") {
+								auto newAttr = d.get_radio_button_attributes(0x203);
+								newAttr.disabled = false;
+								d.set_radio_button_attributes(0x203, newAttr);
 							}
 							return true;
 						})

@@ -345,14 +345,17 @@ void Window::create() {
 	class_name_ = get_class_name();
 	register_class_if_needed();
 	if (get_global_option(Option_DebugMode)) {
-		OutputDebugStringW(std::format(L"[w32oop::ui::Window]: Creating window `{}` with style `{}` and title `{}`",
-			class_name_, int(setup_info->style), setup_info->title).c_str());
+		OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Creating window `")
+			+ class_name_ + L"` with style `"
+			+ std::to_wstring(int(setup_info->style)) + L"` and title `"
+			+ setup_info->title + L"`").c_str());
 	}
 	hwnd = new_window();
 	if (!hwnd) {
 		if (get_global_option(Option_DebugMode)) {
-			OutputDebugStringW(std::format(L"[w32oop::ui::Window]: Cannot create window!! {} where CLASS_NAME = {}",
-				GetLastError(), class_name_).c_str());
+			OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Cannot create window!! ")
+				+ std::to_wstring(GetLastError())
+				+ L" where CLASS_NAME = " + class_name_).c_str());
 		}
 		throw window_creation_failure_exception();
 	}
@@ -385,7 +388,7 @@ void Window::create() {
 		DestroyWindow(hwnd);
 		hwnd = nullptr;
 		if (get_global_option(Option_DebugMode)) {
-			OutputDebugStringA(std::format("[w32oop::ui::Window]: Cannot create window: {}\n", exc.what()).c_str());
+			OutputDebugStringA(("[w32oop::ui::Window]: Cannot create window: "s + exc.what()).c_str());
 		}
 		throw;
 	}
@@ -615,7 +618,8 @@ void Window::destroy() {
 	validate_thread();
 	if (!DestroyWindow(hwnd)) {
 		if (get_global_option(Option_DebugMode)) {
-			OutputDebugStringW(std::format(L"[w32oop::ui::Window] Failed to destroy window {}", (LPVOID)hwnd).c_str());
+			OutputDebugStringW((std::wstring(L"[w32oop::ui::Window] Failed to destroy window ")
+				+ std::to_wstring((UINT_PTR)hwnd)).c_str());
 			DebugBreak();
 		}
 		throw window_destroy_failure_exception("Unable to destroy window");
@@ -797,7 +801,6 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		if (get_global_option(Option_DisableFrameworkFocusManagement)) break;
 		if (lastFocusedChild_) {
 			if (lastFocusedChild_ && IsWindow(lastFocusedChild_)) {
-				OutputDebugStringW(format(L"hwnd:{}", (PVOID)lastFocusedChild_).c_str());
 				SetFocus(lastFocusedChild_);
 			}
 			lastFocusedChild_ = NULL;

@@ -13,7 +13,7 @@ w32MenuHandleEx w32oop::ui::Menu::build(HMENU(WINAPI* builder)(VOID)) const {
 		if (!_build_itermenu(hMenu, i, hMenu)) continue; // 构建每个菜单项
 		if (i.is_default()) {
 			if (default_menu_pos.has_value()) throw w32oop::exceptions::multiple_default_menu_item_exception(
-				format("Duplicate default menu item found at position {}", pos));
+				("Duplicate default menu item found at position " + std::to_string(pos)));
 			default_menu_pos = pos;
 		}
 		++pos;

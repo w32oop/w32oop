@@ -88,7 +88,7 @@ namespace w32oop::util {
 			return msg;
 		}
 		std::wstring message() const {
-			return std::format(L"Error {}: {}", code, msg);
+			return (L"Error " + std::to_wstring(code) + L": " + msg);
 		}
 	};
 }

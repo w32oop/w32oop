@@ -9,9 +9,9 @@ processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #pragma comment(lib, "ComCtl32.lib")
 
 namespace {
-	inline ULONGLONG nowms() {
+	inline ULONGLONG qpcms() {
 		return (ULONGLONG)std::chrono::duration_cast<std::chrono::milliseconds>(
-			std::chrono::system_clock::now().time_since_epoch()).count();
+			std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
 
 	static std::atomic<LONG_PTR> managed_counter;
@@ -65,6 +65,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		}
 		break;
 	case TDN_NAVIGATED:
+		if (isClosing) break;
 		// fix dialog buttons (only custom buttons support elev status)
 		firstStartup_InitState();
 		updateButtonState();
@@ -76,55 +77,62 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 	case TDN_DESTROYED:
 		this->hwnd = NULL;
 		this->isClosing = false;
-		this->ignoreCallbacks = false;
+		this->ignoreCallbacksCounter = {};
 		this->evtDestroyed.set();
 		break;
-	case TDN_TIMER: {
-		ULONGLONG cost = nowms() - _start_time;
-		// user handler will be first invoked before the timeout check.
-		if (cbcache.timer) if (!cbcache.timer(cost)) {
-			close();
-			break;
+	case TDN_TIMER: 
+		if (isClosing) break;
+		else {
+			ULONGLONG cost = qpcms() - _start_time;
+			// user handler will be first invoked before the timeout check.
+			if (cbcache.timer) if (!cbcache.timer(cost)) {
+				close();
+				break;
+			}
+			if (timeout_ != 0 && cost > timeout_) close(true);
 		}
-		if (timeout_ != 0 && cost > timeout_) close(true);
-	}
 		break;
 	case TDN_HELP:
-		if (ignoreCallbacks) break;
 		if (cbcache.help) if (!cbcache.help()) close();
 		break;
 	case TDN_HYPERLINK_CLICKED:
-		if (ignoreCallbacks) break;
 		if (cbcache.link) if (!cbcache.link(std::wstring((LPCWSTR)(LPVOID)lParam))) close();
 		break;
 	case TDN_BUTTON_CLICKED:
-		if (isClosing || ignoreCallbacks) break;
+		if (isClosing) break;
 		if (cbcache.buttonClicked) if (!cbcache.buttonClicked((int)wParam)) return S_FALSE;
 		break;
 	case TDN_VERIFICATION_CLICKED:
 		_temp_checked_cb = bool(wParam);
 		updateButtonState();
-		if (ignoreCallbacks) break;
+		if (isClosing) break;
+		if (ignoreCallbacksCounter.checkbox > 0) {
+			--ignoreCallbacksCounter.checkbox;
+			break;
+		}
 		if (cbcache.checkboxChecked) if (!cbcache.checkboxChecked(_temp_checked_cb)) {
-			ignoreCallbacks = true;
+			// the "check" or "click" action may not finish immediately, so use a bool might cause deadlock
+			// so we use a counter
+			++ignoreCallbacksCounter.checkbox;
 			check_checkbox(!bool(wParam), true);
-			ignoreCallbacks = false;
 		}
 		break;
 	case TDN_RADIO_BUTTON_CLICKED:
 		do {
-			int prev = _temp_checked_radio;
+			//int prev = _temp_checked_radio;
 			_temp_checked_radio = int(wParam);
 			updateButtonState();
-			if (ignoreCallbacks) break;
+			if (isClosing) break;
 			if (cbcache.radioChecked) if (!cbcache.radioChecked(_temp_checked_radio)) {
-				ignoreCallbacks = true;
-				click_radio_button(prev);
-				ignoreCallbacks = false;
+				// unlike checkbox, radio buttons can't be simply "reverted" because of itself
+				// We cannot "unset" a radio button after one is checked, so if the initial state
+				// is "unset" we cannot revert, because check_radio_button(0) will not work
+				// So we do nothing here to avoid infinite loop
 			}
 		} while (0);
 		break;
 	case TDN_EXPANDO_BUTTON_CLICKED:
+		if (isClosing) break;
 		// we cannot expand or collapse dynamically
 		if (cbcache.expandorcollapse) cbcache.expandorcollapse(bool(wParam));
 		break;
@@ -161,7 +169,7 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::icon(Icon icon) 
 
 w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::timeout(decltype(timeout_) value) {
 	timeout_ = value;
-	_start_time = nowms();
+	_start_time = qpcms();
 	return *this;
 };
 
@@ -286,7 +294,7 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	// show
 	nButton_ = nRadioButton_ = 0;
 	checked_ = FALSE;
-	_start_time = nowms();
+	_start_time = qpcms();
 	unique_id = ++managed_counter;
 	LONG_PTR local_id = unique_id;
 	{
@@ -297,7 +305,7 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	_temp_checked_radio = 0;
 	_temp_checked_cb = false;
 	isClosing = false;
-	ignoreCallbacks = false;
+	ignoreCallbacksCounter = {};
 	evtDestroyed.reset();
 	int nButtonTemp = 0, nRadioTemp = 0;
 	BOOL checkedTemp = FALSE;
@@ -313,7 +321,7 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);
 		newThis->unique_id = 0;
 		newThis->isClosing = false;
-		newThis->ignoreCallbacks = false;
+		newThis->ignoreCallbacksCounter = {};
 		newThis->nButton_ = nButtonTemp;
 		newThis->nRadioButton_ = nRadioTemp;
 		newThis->checked_ = checkedTemp;
@@ -339,7 +347,7 @@ bool w32oop::ui::dialog::TaskDialog::navigate() {
 	// now the old cache is safely replaced
 	nButton_ = nRadioButton_ = 0;
 	checked_ = FALSE;
-	_start_time = nowms();
+	_start_time = qpcms();
 	return true;
 }
 
