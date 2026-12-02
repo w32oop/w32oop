@@ -23,7 +23,7 @@ protected:
 		bar.create(L"", 1, 1);
 		// actually the status bar ignores the size, we just need to send a WM_SIZE to it.
 		// see: https://learn.microsoft.com/en-us/windows/win32/controls/status-bars
-		layout.define(bar).matchParent().height(1)
+		layout.define(bar).matchConstraint().height(1)
 			.constraintStart_toStartOf(nullptr)
 			.constraintEnd_toEndOf(nullptr)
 			.constraintBottom_toBottomOf(nullptr);

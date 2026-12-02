@@ -3,11 +3,22 @@
 #include <cwctype>
 using namespace std;
 using namespace w32oop;
-std::atomic<unsigned long long> w32oop::ui::BaseSystemWindow::ctlid_generator{0x100};
-// IsDialogMessage might handle Esc and so differently so we need to use larger Control ID to avoid conflict
+std::atomic<unsigned long long> w32oop::ui::BaseSystemWindow::ctlid_generator = 0;
 
 
 
+
+static unsigned long long MapToRange(unsigned long long x, unsigned long long min1, unsigned long long max1) {
+	if (max1 <= min1) return min1;
+	unsigned long long span = max1 - min1;
+	if (span == (std::numeric_limits<unsigned long long>::max)()) return x;
+	return min1 + (x % (span + 1));
+}
+
+unsigned long long w32oop::ui::BaseSystemWindow::generate_ctlid() {
+	auto value = ++ctlid_generator;
+	return MapToRange(value, 0x1000, 0x7FFF);
+}
 
 bool w32oop::ui::BaseSystemWindow::class_registered() const {
 	return true;

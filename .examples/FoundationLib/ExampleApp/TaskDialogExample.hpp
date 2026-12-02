@@ -1,6 +1,15 @@
 ﻿#pragma once
 #include "../../../w32use.hpp"
-#pragma optimize("",off)
+
+#pragma comment(lib, "bcrypt.lib")
+static BYTE myrand() {
+	BYTE buf = 0;
+	NTSTATUS st = BCryptGenRandom(NULL, &buf, sizeof(buf), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+	if (!BCRYPT_SUCCESS(st)) {
+		RaiseFailFastException(0, 0, 1);
+	}
+	return buf;
+}
 
 class TaskDialogExample : public ChildControlWindow {
 public:
@@ -16,7 +25,7 @@ protected:
 	Static lblHint;
 	Button btnAlert, btnConfirm, btnWarn, btnPrompt, btnCustom;
 	Static lblResult;
-
+	
 	void setup_event_handlers() override {
 		setLayoutManager(&coreLayout);
 	}
@@ -174,7 +183,7 @@ protected:
 							}
 							if (link == L"mdf") {
 								auto newAttr = d.get_radio_button_attributes(0x203);
-								newAttr.disabled = false;
+								newAttr.disabled = !newAttr.disabled;
 								d.set_radio_button_attributes(0x203, newAttr);
 							}
 							return true;
@@ -223,7 +232,7 @@ protected:
 						.closable().size_to_content().set_buttons({})
 						.add_button({ 103, L"Next", { .elevation_icon = true, .checkbox_required = true } })
 						.checkbox_text(L"Please check me")
-						.default_checked(rand() % 2)
+						.default_checked(myrand() % 2)
 						.common_buttons(TDCBF_CANCEL_BUTTON)
 						.default_button(103)
 						.timeout(20000)

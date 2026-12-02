@@ -67,7 +67,8 @@ namespace foundation {
 class BaseSystemWindow : public foundation::ChildControlWindow {
 public:
 	BaseSystemWindow(HWND parent, const std::wstring& title, int width, int height, int x = 0, int y = 0, LONG style = WS_CHILD, LONG styleEx = 0, unsigned long long ctlid_p = 0)
-		: ChildControlWindow(parent, title, width, height, x, y, style, styleEx, (ctlid_p != 0 ? ctlid_p : ++ctlid_generator)) {
+		// IsDialogMessage might handle Esc and other standard control id differently so we need to use larger Control ID to avoid conflict
+		: ChildControlWindow(parent, title, width, height, x, y, style, styleEx, (ctlid_p != 0 ? ctlid_p : generate_ctlid())) {
 	}
 	BaseSystemWindow(BaseSystemWindow&& other) noexcept :
 		w32oop_ui_window_move_ctor_super(ChildControlWindow, other)
@@ -80,6 +81,7 @@ public:
 	}
 protected:
 	static std::atomic<unsigned long long> ctlid_generator;
+	static unsigned long long generate_ctlid();
 	bool class_registered() const override;
 	virtual void setup_event_handlers() override {
 		// 此为顶层控件类，不需要继续super

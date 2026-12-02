@@ -442,6 +442,11 @@ void ConstraintLayout::layout_children() {
 			const wchar_t* n = name.c_str();
 			void* id = node_id(node);
 
+			// Child windows are briefly laid out at 1x1 while their initial
+			// position is being established. Do not report that transient size
+			// as a real constraint conflict.
+			if (PW <= 1.0f || PH <= 1.0f) continue;
+
 			if (p.start.set && p.end.set) {
 				const float gap = edge_of(p.end.target, p.end.targetEdge)
 					- edge_of(p.start.target, p.start.targetEdge) - p.marginEnd - p.marginStart - r.w;
@@ -787,12 +792,14 @@ void LinearLayout::layout_children() {
 		: SIZE{ (LONG)std::lround(usedMain), (LONG)std::lround(contentCross) };
 
 	if (layout_debug_mode()) {
-		if (cursor - mainStart > mainSpace + 0.5f) {
+		if (mainSpace > 1.0f && crossSpace > 1.0f
+			&& cursor - mainStart > mainSpace + 0.5f) {
 			linear_warn(L"content overflows main axis: need %g, available %g",
 				cursor - mainStart, mainSpace);
 		}
 		for (const LayoutRef& node : order) {
 			const Resolved& r = result[node];
+			if (mainSpace <= 1.0f || crossSpace <= 1.0f) continue;
 			if (r.w <= 0.0f || r.h <= 0.0f) {
 				const std::wstring name = node_name(node);
 				linear_warn(L"%ls (%p): resolved size %gx%g, not visible",
