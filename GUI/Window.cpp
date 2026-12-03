@@ -47,6 +47,7 @@ EventData::EventData() {
 	isTrusted = false;
 	_defaultPrevented = false;
 	_propagationStopped = false;
+	_immediatePropagationStopped = false;
 	isNotification = false;
 	result = 0;
 	_source = nullptr;
@@ -61,6 +62,7 @@ EventData::EventData(HWND hwnd, ULONGLONG message, WPARAM wParam, LPARAM lParam,
 	isTrusted = false;
 	_defaultPrevented = false;
 	_propagationStopped = false;
+	_immediatePropagationStopped = false;
 	isNotification = false;
 	result = 0;
 	_source = source;
@@ -860,7 +862,7 @@ LRESULT Window::dispatchEvent(EventData& data, bool isTrusted, bool shouldBubble
 	data.isTrusted = isTrusted;
 	shouldBubble = shouldBubble && data.bubble;
 	dispatchEventForWindow(data);
-	if (!data._propagationStopped) {
+	if (!data.propagationStopped()) {
 		if (shouldBubble && has_managed_parent()) try {
 			auto& p = parent();
 			// bubbles only when the thread is the same, so the message handlers always run in the expected context
@@ -868,7 +870,7 @@ LRESULT Window::dispatchEvent(EventData& data, bool isTrusted, bool shouldBubble
 		}
 		catch (...) {}
 	}
-	if (!data._defaultPrevented && !data.isNotification) {
+	if (!data.defaultPrevented() && !data.is_notification()) {
 		UINT original = static_cast<UINT>(data.message);
 		data.result = this->default_handler(data.hwnd, original, data.wParam, data.lParam);
 	}
@@ -889,7 +891,7 @@ void Window::dispatchEventForWindow(EventData& data) {
 					OutputDebugStringA(what.c_str());
 					DebugBreak();
 				}
-				if (data.propagationStopped()) break;
+				if (data.immediatePropagationStopped()) break;
 			}
 			catch (std::exception& e) {
 				if (get_global_option(Option_DebugMode)) {
@@ -921,9 +923,14 @@ Window::~Window() {
 			delete setup_info;
 			setup_info = nullptr;
 		}
-		if (hwnd) destroy();
 	}
 	catch (...) {}
+	try {
+		if (hwnd) destroy();
+	}
+	catch (...) {
+		std::terminate();
+	}
 }
 
 int Window::run() {

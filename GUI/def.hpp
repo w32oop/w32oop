@@ -67,6 +67,7 @@ namespace w32oop::exceptions {
     w32oop_declare_exception_class_from(task_dialog_creation_failure, dialog_exception);
     w32oop_declare_exception_class_from(task_dialog_not_created, dialog_exception);
     w32oop_declare_exception_class_from(task_dialog_already_created, dialog_exception);
+    w32oop_declare_exception_class_from(task_dialog_button_not_found, dialog_exception);
 }
 
 #include <CommCtrl.h>

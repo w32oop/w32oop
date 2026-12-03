@@ -82,9 +82,6 @@ void w32oop::ui::foundation::ListView::set_view(View view) {
 	SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
 		SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 	InvalidateRect(hwnd, NULL, TRUE);
-#if defined(LVM_SETVIEW) && defined(LV_VIEW_ICON)
-	// Also use the official message when ComCtl32 v6 is loaded. It is ignored
-	// by v5, where the style change above is what switches the view.
 	int lvView = -1;
 	switch (view) {
 	case View::Icon: lvView = LV_VIEW_ICON; break;
@@ -93,7 +90,6 @@ void w32oop::ui::foundation::ListView::set_view(View view) {
 	case View::Report: lvView = LV_VIEW_DETAILS; break;
 	}
 	if (lvView >= 0) send(LVM_SETVIEW, (WPARAM)lvView, 0);
-#endif
 }
 
 w32oop::ui::foundation::ListView::View w32oop::ui::foundation::ListView::get_view() const {
@@ -422,8 +418,10 @@ void w32oop::ui::foundation::ListView::handleContextMenuNotification(EventData& 
 	if (!onContextMenuHandler || !ev.lParam) return;
 	// ptAction is in client coordinates. iItem is not reliable outside the
 	// first report column, so always hit-test the point.
-	auto* activate = reinterpret_cast<NMITEMACTIVATE*>(ev.lParam);
-	onContextMenuHandler(makeContextMenuInfo(activate->ptAction, false, -1));
+	NMITEMACTIVATE activate{};
+	if (!util::memory::MemoryChecker().read(reinterpret_cast<NMITEMACTIVATE*>(ev.lParam), &activate))
+		return;
+	onContextMenuHandler(makeContextMenuInfo(activate.ptAction, false, -1));
 }
 
 void w32oop::ui::foundation::ListView::handle_LVM_GETISEARCHSTRING(EventData& ev) {
@@ -446,12 +444,14 @@ void w32oop::ui::foundation::ListView::register_notification(msg_t code, CEventH
 		if (ev.hwnd != hwnd || !ev.is_notification() || !handler || !*handler) return;
 		ev.preventDefault();
 		(*handler)(ev);
-		});
+	});
 }
 
 void w32oop::ui::foundation::ListView::handleGetDispInfo(EventData& ev) {
 	if (!itemProvider || !ev.lParam) return;
-	auto& info = *reinterpret_cast<NMLVDISPINFOW*>(ev.lParam);
+	auto lpInfo = reinterpret_cast<NMLVDISPINFOW*>(ev.lParam);
+	if (!util::memory::MemoryChecker().validate(lpInfo)) return; // need both readable and writable
+	auto& info = *lpInfo;
 	const int row = info.item.iItem;
 	const int column = info.item.iSubItem;
 	if (row < 0 || column < 0) return;
@@ -479,7 +479,8 @@ void w32oop::ui::foundation::ListView::handleGetDispInfo(EventData& ev) {
 
 void w32oop::ui::foundation::ListView::handleFindItem(EventData& ev) {
 	if (!findHandler || !ev.lParam) return;
-	auto& info = *reinterpret_cast<NMLVFINDITEMW*>(ev.lParam);
+	NMLVFINDITEMW info{};
+	if (!util::memory::MemoryChecker().read(reinterpret_cast<NMLVFINDITEMW*>(ev.lParam), &info)) return;
 	// Windows usually sets LVFI_STRING | LVFI_PARTIAL, but do not depend on it:
 	// pass the search text whenever there is one.
 	std::wstring text;
@@ -488,14 +489,14 @@ void w32oop::ui::foundation::ListView::handleFindItem(EventData& ev) {
 }
 
 void w32oop::ui::foundation::ListView::handleLvnKeydown(EventData& ev) {
-	auto* key = reinterpret_cast<NMLVKEYDOWN*>(ev.lParam);
-
-	if (key->wVKey == 'A' && (GetKeyState(VK_CONTROL) & 0x8000) &&
+	NMLVKEYDOWN key{};
+	if (!util::memory::MemoryChecker().read(reinterpret_cast<NMLVKEYDOWN*>(ev.lParam), &key)) return;
+	if (key.wVKey == 'A' && (GetKeyState(VK_CONTROL) & 0x8000) &&
 		!(GetKeyState(VK_SHIFT) & 0x8000) &&
 		!(GetKeyState(VK_MENU) & 0x8000) &&
 		!(GetKeyState(VK_LWIN) & 0x8000) &&
 		!(GetKeyState(VK_RWIN) & 0x8000)
-		) {
+	) {
 		if (!multiple()) return;
 		ev.preventDefault();
 		select_all();
@@ -536,16 +537,16 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	addEventListener(NM_CLICK + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
 		if (ev.hwnd != hwnd || !ev.is_notification()) return;
 		if (single_click_open_) if (onActionHandler) onActionHandler(ev);
-		});
+	});
 	addEventListener(NM_DBLCLK + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
 		if (ev.hwnd != hwnd || !ev.is_notification()) return;
 		if (!single_click_open_) if (onActionHandler) onActionHandler(ev);
-		});
+	});
 	addEventListener(LVN_KEYDOWN + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
 		if (ev.hwnd != hwnd || !ev.is_notification()) return;
 		LV_KEYDOWN* pLvKey = (LV_KEYDOWN*)ev.lParam;
 		if (pLvKey->wVKey == VK_RETURN) if (onActionHandler) onActionHandler(ev);
-		});
+	});
 }
 
 void w32oop::ui::foundation::SimpleListView::install_default_handlers() {
@@ -559,7 +560,7 @@ void w32oop::ui::foundation::SimpleListView::install_default_handlers() {
 		}
 		item.image = column ? -1 : value.image;
 		return item;
-		});
+	});
 	onFindItem([data](const std::wstring& text, int startRow) -> int {
 		const int count = static_cast<int>(data->rows.size());
 		if (text.empty() || count <= 0) return -1;
@@ -580,7 +581,7 @@ void w32oop::ui::foundation::SimpleListView::install_default_handlers() {
 			if (matches) return row;
 		}
 		return -1;
-		});
+	});
 }
 
 void w32oop::ui::foundation::SimpleListView::set_columns(const std::vector<Column>& newColumns) {
@@ -963,7 +964,7 @@ void w32oop::ui::foundation::InputDialog::onSetCursor(EventData& ev) {
 void w32oop::ui::foundation::InputDialog::onGetMinMax(EventData& ev) {
 	if (!created()) return;
 	PMINMAXINFO info = (PMINMAXINFO)ev.lParam;
-	if (!info || !util::memory::MemoryChecker<sizeof(MINMAXINFO)>().validate(info)) return;
+	if (!info || !util::memory::MemoryChecker().validate(info)) return;
 	info->ptMinTrackSize.x = (std::max)(info->ptMinTrackSize.x, static_cast<LONG>(s(100)));
 	info->ptMinTrackSize.y = (std::max)(info->ptMinTrackSize.y, static_cast<LONG>(s(145)));
 	ev.returnValue(0);

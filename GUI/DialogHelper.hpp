@@ -272,22 +272,22 @@ namespace w32oop::ui::dialog {
 	protected:
 		Button& getButtonById(int id) {
 			auto button = std::find_if(buttons.begin(), buttons.end(), [id](const Button& btn) { return btn.id == id; });
-			if (button == buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			if (button == buttons.end()) throw exceptions::task_dialog_button_not_found_exception("Button with specific id cannot be found");
 			return *button;
 		}
 		Button& getRadioButtonById(int id) {
 			auto button = std::find_if(radio_buttons.begin(), radio_buttons.end(), [id](const Button& btn) { return btn.id == id; });
-			if (button == radio_buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			if (button == radio_buttons.end()) throw exceptions::task_dialog_button_not_found_exception("Button with specific id cannot be found");
 			return *button;
 		}
 		const Button& getButtonById(int id) const {
 			auto button = std::find_if(buttons.begin(), buttons.end(), [id](const Button& btn) { return btn.id == id; });
-			if (button == buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			if (button == buttons.end()) throw exceptions::task_dialog_button_not_found_exception("Button with specific id cannot be found");
 			return *button;
 		}
 		const Button& getRadioButtonById(int id) const {
 			auto button = std::find_if(radio_buttons.begin(), radio_buttons.end(), [id](const Button& btn) { return btn.id == id; });
-			if (button == radio_buttons.end()) throw std::out_of_range("Button with specific id cannot be found");
+			if (button == radio_buttons.end()) throw exceptions::task_dialog_button_not_found_exception("Button with specific id cannot be found");
 			return *button;
 		}
 		bool shouldEnableButton(const Button& btn) const;

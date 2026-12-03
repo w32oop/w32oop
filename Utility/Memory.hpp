@@ -30,50 +30,72 @@ namespace w32oop::util::memory {
 		_Out_opt_ SIZE_T * lpNumberOfBytesWritten
 	);
 
-	template<std::size_t size>
 	class MemoryChecker : public w32Object {
 	public:
 		MemoryChecker() {};
 		~MemoryChecker() {};
 
 	public:
-		bool validate(void* address) {
-			return readable(address) && writable(address);
+		bool validate(void* address, size_t size) {
+			return readable(address, size) && writable(address, size);
+		}
+		template<typename Ty> bool validate(Ty* address) {
+			return validate(address, sizeof(Ty));
 		}
 
-		std::unique_ptr<char[]> read(void* address) {
-			auto buffer = std::make_unique<char[]>(size);
+		std::unique_ptr<uint8_t[]> read(const void* address, size_t size) {
+			auto buffer = std::make_unique<uint8_t[]>(size);
 			SIZE_T nRead = 0;
 			if (!ReadProcessMemory2(GetCurrentProcess(), address, buffer.get(), size, &nRead) || nRead != size) {
 				throw memory_check_failed_exception();
 			}
 			return buffer;
 		}
-		bool readable(void* address) { 
+		template<typename Ty> std::unique_ptr<uint8_t[]> read(const Ty* address) {
+			return read(address, sizeof(Ty));
+		}
+		template<typename Ty> bool read(const Ty* address, Ty* out) {
+			constexpr size_t size = sizeof(Ty);
+			SIZE_T nRead = 0;
+			if (!ReadProcessMemory2(GetCurrentProcess(), address, out, size, &nRead) || nRead != size) {
+				return false;
+			}
+			return true;
+		}
+		bool readable(const void* address, size_t size) {
 			try {
-				read(address);
+				read(address, size);
 				return true;
 			}
 			catch (const memory_check_failed_exception&) {
 				return false;
 			}
 		}
+		template<typename Ty> bool readable(const Ty* address) {
+			return readable(address, sizeof(Ty));
+		}
 
-		void write(void* address, const void* value) {
+		void write(void* address, const void* value, size_t size) {
 			SIZE_T nWritten = 0;
 			if (!WriteProcessMemory2(GetCurrentProcess(), address, value, size, &nWritten) || nWritten != size) {
 				throw memory_check_failed_exception();
 			}
 		}
-		bool writable(void* address) {
+		template<typename Ty> void write(Ty* address, const void* value) {
+			return write(address, value, sizeof(Ty));
+		}
+		bool writable(void* address, size_t size) {
 			try {
-				auto original = read(address);
-				write(address, original.get());
+				auto original = read(address, size);
+				write(address, original.get(), size);
                 return true;
 			}
-			catch (memory_check_failed_exception) {
+			catch (const memory_check_failed_exception&) {
 				return false;
 			}
+		}
+		template<typename Ty> bool writable(Ty* address) {
+			return writable(address, sizeof(Ty));
 		}
 	};
 }

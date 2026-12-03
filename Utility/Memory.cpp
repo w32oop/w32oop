@@ -11,6 +11,27 @@ namespace {
 
 static MemStringTable_t strTable;
 
+static HMODULE getK32Real() {
+	HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+	if (k32) return k32;
+	k32 = LoadLibraryW(L"kernel32.dll");
+	if (k32) return k32;
+	RaiseFailFastException(NULL, NULL, FAIL_FAST_GENERATE_EXCEPTION_ADDRESS);
+	abort(); // to suppress compiler warning
+}
+static HMODULE getK32() {
+	static HMODULE k32 = getK32Real();
+	return k32;
+}
+template<typename ty> requires std::is_pointer_v<ty> && std::is_function_v<std::remove_pointer_t<ty>>
+static ty getKfn(const char* name, bool makeSure = false) {
+	ty fp = reinterpret_cast<ty>(GetProcAddress(getK32(), name));
+	if (fp) return fp;
+	if (!makeSure) return nullptr;
+	RaiseFailFastException(NULL, NULL, FAIL_FAST_GENERATE_EXCEPTION_ADDRESS);
+	abort();
+}
+
 _Success_(return != FALSE) BOOL w32oop::util::memory::ReadProcessMemory2(
 	_In_ HANDLE hProcess,
 	_In_ LPCVOID lpBaseAddress,
@@ -18,19 +39,8 @@ _Success_(return != FALSE) BOOL w32oop::util::memory::ReadProcessMemory2(
 	_In_ SIZE_T nSize,
 	_Out_opt_ SIZE_T * lpNumberOfBytesRead
 ) {
-	static std::atomic<decltype(&ReadProcessMemory)> pf{ nullptr };
-	auto p = pf.load(std::memory_order_acquire);
-	start:
-	if (p) return p(hProcess, lpBaseAddress, lpBuffer, nSize, lpNumberOfBytesRead);
-	HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-	if (!k32) {
-		k32 = LoadLibraryW(L"kernel32.dll");
-		if (!k32) return FALSE;
-	}
-	p = reinterpret_cast<decltype(&ReadProcessMemory)>(GetProcAddress(k32, strTable.rpm));
-	if (!p) return FALSE;
-	pf.store(p, std::memory_order_release);
-	goto start;
+	static auto pf = getKfn<decltype(&ReadProcessMemory)>(strTable.rpm, true);
+	return pf(hProcess, lpBaseAddress, lpBuffer, nSize, lpNumberOfBytesRead);
 }
 
 _Success_(return != FALSE) BOOL w32oop::util::memory::WriteProcessMemory2(
@@ -40,19 +50,8 @@ _Success_(return != FALSE) BOOL w32oop::util::memory::WriteProcessMemory2(
 	_In_ SIZE_T nSize,
 	_Out_opt_ SIZE_T * lpNumberOfBytesWritten
 ) {
-	static std::atomic<decltype(&WriteProcessMemory)> pf{ nullptr };
-	auto p = pf.load(std::memory_order_acquire);
-start:
-	if (p) return p(hProcess, lpBaseAddress, lpBuffer, nSize, lpNumberOfBytesWritten);
-	HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-	if (!k32) {
-		k32 = LoadLibraryW(L"kernel32.dll");
-		if (!k32) return FALSE;
-	}
-	p = reinterpret_cast<decltype(&WriteProcessMemory)>(GetProcAddress(k32, strTable.wpm));
-	if (!p) return FALSE;
-	pf.store(p, std::memory_order_release);
-	goto start;
+	static auto pf = getKfn<decltype(&WriteProcessMemory)>(strTable.wpm, true);
+	return pf(hProcess, lpBaseAddress, lpBuffer, nSize, lpNumberOfBytesWritten);
 }
 
 

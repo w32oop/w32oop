@@ -72,16 +72,23 @@ public:
 	void stopPropagation() {
 		_propagationStopped = true;
 	}
+	void stopImmediatePropagation() {
+		_propagationStopped = _immediatePropagationStopped = true;
+	}
 private:
 	LRESULT result;
 	bool _defaultPrevented;
 	bool _propagationStopped;
+	bool _immediatePropagationStopped;
 	bool isNotification;
 public:
 	bool defaultPrevented() const {
 		return _defaultPrevented;
 	}
 	bool propagationStopped() const {
+		return _propagationStopped;
+	}
+	bool immediatePropagationStopped() const {
 		return _propagationStopped;
 	}
 	bool is_notification() const {
@@ -474,7 +481,7 @@ public:
 	inline const Font& get_font_object() const { validate_thread(); return window_font; }
 	inline Font& get_font_object() { validate_thread(); return window_font; }
 	inline void set_font_object(const Font& font) { validate_thread(); window_font = font; update_font(); }
-	inline void set_font_object(Font&& font) { validate_thread(); window_font = font; update_font(); }
+	inline void set_font_object(Font&& font) { validate_thread(); window_font = std::move(font); update_font(); }
 	// 只能在窗口线程中调用此函数
 	virtual void update_font();
 
