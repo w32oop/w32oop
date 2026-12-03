@@ -18,7 +18,7 @@ static HMODULE GetU32() {
 	static HMODULE u32 = nullptr;
 	if (!u32) u32 = GetModuleHandleW(L"user32.dll");
 	if (!u32) u32 = LoadLibraryW(L"user32.dll");
-	if (!u32) __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE);
+	if (!u32) { RaiseFailFastException(0, 0, 1); abort(); }
 	return u32;
 }
 
@@ -35,14 +35,14 @@ static HookStringTable_t str;
 BOOL WINAPI w32oop::system::MyUnhookWindowsHookEx(HHOOK hhk) {
 	static HMODULE u32 = GetU32();
 	static auto UnhookWindowsHookEx = reinterpret_cast<decltype(&::UnhookWindowsHookEx)>(GetProcAddress(u32, str.uh));
-	if (!UnhookWindowsHookEx) __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE);
+	if (!UnhookWindowsHookEx) { RaiseFailFastException(0, 0, 1); abort(); }
 	return UnhookWindowsHookEx(hhk);
 }
 
 LRESULT WINAPI w32oop::system::MyCallNextHookEx(_In_opt_ HHOOK hhk, _In_ int nCode, _In_ WPARAM wParam, _In_ LPARAM lParam) {
 	static HMODULE u32 = GetU32();
 	static auto CallNextHookEx = reinterpret_cast<decltype(&::CallNextHookEx)>(GetProcAddress(u32, str.cn));
-	if (!CallNextHookEx) __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE);
+	if (!CallNextHookEx) { RaiseFailFastException(0, 0, 1); abort(); }
 	return CallNextHookEx(hhk, nCode, wParam, lParam);
 }
 
@@ -230,7 +230,7 @@ void w32oop::system::Hook::set(int idHook, DWORD dwThreadId, HINSTANCE hMod) {
 
 	static HMODULE u32 = GetU32();
 	static auto SetWindowsHookExW = reinterpret_cast<decltype(&::SetWindowsHookExW)>(GetProcAddress(u32, str.sh));
-	if (!SetWindowsHookExW) __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE);
+	if (!SetWindowsHookExW) { RaiseFailFastException(0, 0, 1); abort(); }
 	hHook = SetWindowsHookExW(idHook, my_procedure.ptrCallback, hMod, dwThreadId);
 }
 

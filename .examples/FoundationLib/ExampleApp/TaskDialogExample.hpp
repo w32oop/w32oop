@@ -7,6 +7,7 @@ static BYTE myrand() {
 	NTSTATUS st = BCryptGenRandom(NULL, &buf, sizeof(buf), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
 	if (!BCRYPT_SUCCESS(st)) {
 		RaiseFailFastException(0, 0, 1);
+		abort();
 	}
 	return buf;
 }

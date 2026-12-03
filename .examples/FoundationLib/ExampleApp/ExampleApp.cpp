@@ -55,7 +55,7 @@ protected:
 
 static void BlockSubprocess() {
 	HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-	if (!k32) __fastfail(FAST_FAIL_STACK_COOKIE_CHECK_FAILURE);
+	if (!k32) { RaiseFailFastException(0, 0, 1); abort(); }
 	PROCESS_MITIGATION_CHILD_PROCESS_POLICY f{};
 	f.NoChildProcessCreation = 1;
 	auto SetProcessMitigationPolicy = reinterpret_cast<decltype(&::SetProcessMitigationPolicy)>(GetProcAddress(k32, "SetProcessMitigationPolicy"));

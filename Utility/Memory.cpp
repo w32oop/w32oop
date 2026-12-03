@@ -16,8 +16,8 @@ static HMODULE getK32Real() {
 	if (k32) return k32;
 	k32 = LoadLibraryW(L"kernel32.dll");
 	if (k32) return k32;
-	RaiseFailFastException(NULL, NULL, FAIL_FAST_GENERATE_EXCEPTION_ADDRESS);
-	abort(); // to suppress compiler warning
+	RaiseFailFastException(0, 0, 1);
+	abort(); // noreturn
 }
 static HMODULE getK32() {
 	static HMODULE k32 = getK32Real();
@@ -28,7 +28,7 @@ static ty getKfn(const char* name, bool makeSure = false) {
 	ty fp = reinterpret_cast<ty>(GetProcAddress(getK32(), name));
 	if (fp) return fp;
 	if (!makeSure) return nullptr;
-	RaiseFailFastException(NULL, NULL, FAIL_FAST_GENERATE_EXCEPTION_ADDRESS);
+	RaiseFailFastException(0, 0, 1);
 	abort();
 }
 

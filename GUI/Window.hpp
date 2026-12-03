@@ -89,7 +89,7 @@ public:
 		return _propagationStopped;
 	}
 	bool immediatePropagationStopped() const {
-		return _propagationStopped;
+		return _immediatePropagationStopped;
 	}
 	bool is_notification() const {
 		return isNotification;

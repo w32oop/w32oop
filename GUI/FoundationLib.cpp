@@ -484,6 +484,8 @@ void w32oop::ui::foundation::ListView::handleFindItem(EventData& ev) {
 	// Windows usually sets LVFI_STRING | LVFI_PARTIAL, but do not depend on it:
 	// pass the search text whenever there is one.
 	std::wstring text;
+	// TODO: only check 1 char is not enough, should impl safeReadStr
+	if (!util::memory::MemoryChecker().readable(info.lvfi.psz)) return;
 	if (info.lvfi.psz) text = info.lvfi.psz;
 	ev.returnValue(findHandler(text, info.iStart));
 }
@@ -544,8 +546,9 @@ void w32oop::ui::foundation::ListView::setup_event_handlers() {
 	});
 	addEventListener(LVN_KEYDOWN + WINDOW_NOTIFICATION_CODES, [this](EventData& ev) {
 		if (ev.hwnd != hwnd || !ev.is_notification()) return;
-		LV_KEYDOWN* pLvKey = (LV_KEYDOWN*)ev.lParam;
-		if (pLvKey->wVKey == VK_RETURN) if (onActionHandler) onActionHandler(ev);
+		LV_KEYDOWN LvKey{};
+		if (!util::memory::MemoryChecker().read((LV_KEYDOWN*)ev.lParam, &LvKey)) return;
+		if (LvKey.wVKey == VK_RETURN) if (onActionHandler) onActionHandler(ev);
 	});
 }
 
