@@ -484,9 +484,9 @@ void w32oop::ui::foundation::ListView::handleFindItem(EventData& ev) {
 	// Windows usually sets LVFI_STRING | LVFI_PARTIAL, but do not depend on it:
 	// pass the search text whenever there is one.
 	std::wstring text;
-	// TODO: only check 1 char is not enough, should impl safeReadStr
-	if (!util::memory::MemoryChecker().readable(info.lvfi.psz)) return;
-	if (info.lvfi.psz) text = info.lvfi.psz;
+	if (info.lvfi.psz) {
+		if (!util::memory::szSafeRead(info.lvfi.psz, text)) return;
+	}
 	ev.returnValue(findHandler(text, info.iStart));
 }
 
@@ -804,7 +804,7 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 		s(20), 0, 0, 0,
 		FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		DEFAULT_PITCH | FF_DONTCARE, L"Consolas"
+		DEFAULT_PITCH | FF_DONTCARE, Window::get_default_font().name().c_str()
 	);
 
 	// 布局控件

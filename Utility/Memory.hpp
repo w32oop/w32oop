@@ -88,7 +88,7 @@ namespace w32oop::util::memory {
 			try {
 				auto original = read(address, size);
 				write(address, original.get(), size);
-                return true;
+				return true;
 			}
 			catch (const memory_check_failed_exception&) {
 				return false;
@@ -98,4 +98,28 @@ namespace w32oop::util::memory {
 			return writable(address, sizeof(Ty));
 		}
 	};
+
+	template <typename Ty>
+	concept CharacterType = std::same_as<Ty, char> || std::same_as<Ty, wchar_t>;
+	
+	template <typename Ty, typename ResultTy = std::basic_string<Ty, std::char_traits<Ty>, std::allocator<Ty>>>
+		requires CharacterType<Ty> && std::is_same_v<ResultTy, std::basic_string<Ty, std::char_traits<Ty>, std::allocator<Ty>>>
+	bool szSafeRead(const Ty* input, ResultTy& output, HANDLE hProcess = GetCurrentProcess()) {
+		output.clear();
+		if (!hProcess) return false;
+		if (!input) return false;
+		Ty buffer{};
+		constexpr SIZE_T sizeToRead = sizeof(buffer);
+		SIZE_T read{};
+		ResultTy buffer2{};
+		do {
+			if (!ReadProcessMemory2(hProcess, input, &buffer, sizeToRead, &read) || sizeToRead != read) {
+				return false;
+			}
+			++input;
+			if (buffer) buffer2.push_back(buffer);
+		} while (buffer);
+		output = std::move(buffer2);
+		return true;
+	}
 }

@@ -6,7 +6,7 @@ bool w32oop::ui::Font::validate_configuration() const noexcept {
 }
 
 void w32oop::ui::Font::update(bool forceCreate) {
-	if (!forceCreate && !is_valid()) {
+	if (!forceCreate && !now_valid()) {
 		// did not create, and no forceCreate present, skip create
 		return;
 	}

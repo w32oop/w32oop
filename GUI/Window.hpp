@@ -111,7 +111,6 @@ public:
 		Option_DebugMode,
 		Option_DisableDialogWindowHandling,
 		Option_DisableAcceleratorHandling,
-		Option_HACCEL,
 		Option_EnableHotkey,
 		Option_EnableGlobalHotkey,
 		Option_QuitWhenWindowAllClosed,
@@ -214,13 +213,13 @@ protected:
 	}
 
 public:
+	static Font get_default_font();
 	// 设置此后创建的窗口的默认字体。
 	// 对于调用此函数前创建的窗口，该函数不影响它们。
 	static void set_default_font(Font font);
 	// 设置此后创建的窗口的默认字体名称。
 	// 对于调用此函数前创建的窗口，该函数不影响它们。
-	static void set_default_font(std::wstring font_name = L"Consolas");
-	static void set_accelerator(HACCEL accelerator);
+	static void set_default_font(std::wstring font_name);
 
 	inline bool is_alive() const {
 		return hwnd && IsWindow(hwnd);
@@ -253,7 +252,6 @@ protected:
 		HMENU hMenu = 0;
 	} *setup_info;
 
-	LayoutManager* _MyLayoutManager = nullptr;
 
 	virtual void transfer_ownership() final {
 		_owner = GetCurrentThreadId();
@@ -276,6 +274,13 @@ public:
 public:
 	// 如果关闭当前窗口的框架虚拟化功能，那么所有子控件的虚拟化也将被一并关闭。
 	virtual bool is_framework_dpi_virtualization_allowed() const final;
+
+protected:
+	LayoutManager* _MyLayoutManager = nullptr;
+	HACCEL _accelerator_table = nullptr;
+
+protected:
+	virtual void set_accelerator(HACCEL accelerator) final;
 
 public:
 	Window(

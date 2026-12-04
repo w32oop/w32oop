@@ -29,7 +29,7 @@ unordered_map<HWND, Window*> Window::managed;
 SRWLOCK Window::managed_lock = SRWLOCK_INIT;
 std::array<long long, Window::Option_Count> Window::global_options{};
 SRWLOCK Window::global_options_lock = SRWLOCK_INIT;
-Font Window::default_font;
+Font Window::default_font(L"Segoe UI");
 SRWLOCK Window::default_font_lock = SRWLOCK_INIT;
 map<Window::HotKeyOptions, function<void(Window::HotKeyProcData&)>> Window::hotkey_handlers;
 std::recursive_mutex Window::hotkey_handlers_mutex;
@@ -135,6 +135,11 @@ const wstring Window::get_class_name() const
 	return className;
 }
 
+Font Window::get_default_font() {
+	SRWLockGuard gg(&default_font_lock, SRWLockGuard::Shared);
+	return default_font;
+}
+
 void Window::set_default_font(Font font) {
 	SRWLockGuard gg(&default_font_lock, SRWLockGuard::Exclusive);
 	default_font = font;
@@ -150,7 +155,8 @@ void Window::set_default_font(wstring font_name) {
 }
 
 void Window::set_accelerator(HACCEL accelerator) {
-	set_global_option(GlobalOptions::Option_HACCEL, (long long)(void *)accelerator);
+	validate_thread();
+	_accelerator_table = accelerator;
 }
 
 // 窗口类注册时需要一个背景画刷，并且该画刷必须在窗口类存续期间保持有效。
@@ -294,12 +300,13 @@ w32oop_ui_window_move_value(hwnd, other); \
 w32oop_ui_window_move_value(old_wndproc, other); \
 w32oop_ui_window_move_value(_owner, other); \
 w32oop_ui_window_move_value(setup_info, other); \
-w32oop_ui_window_move_value(_MyLayoutManager, other); \
 w32oop_ui_window_move_value(_created, other); \
 w32oop_ui_window_move_value(is_main_window, other); \
 w32oop_ui_window_move_value(_is_compositioning, other); \
 w32oop_ui_window_move_value(_disable_framework_dpi_virtualization_for_this_window, other); \
 w32oop_ui_window_move_value(_dpi_scale_factor, other); \
+w32oop_ui_window_move_value(_MyLayoutManager, other); \
+w32oop_ui_window_move_value(_accelerator_table, other); \
 w32oop_ui_window_move_value(user, other); \
 w32oop_ui_window_move_value(lastFocusedChild_, other); \
 
@@ -373,14 +380,8 @@ void Window::create() {
 		delete setup_info;
 		setup_info = nullptr;
 		if (!window_font.is_valid()) {
-			bool isValid = false;
-			{
-				SRWLockGuard gg(&default_font_lock, SRWLockGuard::Shared);
-				isValid = default_font.now_valid();
-			}
-			if (!isValid) set_default_font();
-			SRWLockGuard gg(&default_font_lock, SRWLockGuard::Shared);
-			window_font = default_font;
+			window_font = get_default_font();
+			window_font.update(true);
 		}
 		setup_event_handlers();
 		update_font();
@@ -949,8 +950,6 @@ int Window::run(Window* dialog) {
 	try {
 		volatile bool dialogHandling = !get_global_option(Option_DisableDialogWindowHandling);
 		volatile bool acceleratorHandling = !get_global_option(Option_DisableAcceleratorHandling);
-		HACCEL acceleratorTable = reinterpret_cast<HACCEL>(get_global_option(Option_HACCEL));
-		if (!acceleratorTable) acceleratorHandling = false;
 
 		// 设置hook
 		if (get_global_option(Option_EnableHotkey) || get_global_option(Option_EnableGlobalHotkey)) do {
@@ -988,8 +987,20 @@ int Window::run(Window* dialog) {
 				hRootWnd = GetAncestor(lpMsg->hwnd, GA_ROOT);
 				if (hRootWnd == NULL) hRootWnd = lpMsg->hwnd;
 			}
-			if (acceleratorHandling) {
-				if (TranslateAcceleratorW(hRootWnd, acceleratorTable, lpMsg)) continue;
+			if (acceleratorHandling && (
+				lpMsg->message == WM_KEYDOWN || lpMsg->message == WM_SYSKEYDOWN
+			)) {
+				HACCEL acceleratorTable = nullptr;
+				{
+					SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
+					auto it = managed.find(hRootWnd);
+					if (it != managed.end() && it->second) {
+						acceleratorTable = it->second->_accelerator_table;
+					}
+				}
+				if (acceleratorTable) if (TranslateAcceleratorW(hRootWnd, acceleratorTable, lpMsg)) {
+					continue;
+				}
 			}
 			if (dialogHandling) {
 				if (IsDialogMessageW(hRootWnd, lpMsg)) continue;
