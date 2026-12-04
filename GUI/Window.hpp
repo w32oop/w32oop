@@ -487,6 +487,9 @@ public:
 	inline Font& get_font_object() { validate_thread(); return window_font; }
 	inline void set_font_object(const Font& font) { validate_thread(); window_font = font; update_font(); }
 	inline void set_font_object(Font&& font) { validate_thread(); window_font = std::move(font); update_font(); }
+	// alias
+	inline void font(const Font& font) { set_font_object(font); }
+	inline void font(Font&& font) { set_font_object(std::move(font)); }
 	// 只能在窗口线程中调用此函数
 	virtual void update_font();
 

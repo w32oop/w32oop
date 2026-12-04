@@ -20,16 +20,19 @@ protected:
 		// Static is the system text control, the style decides the alignment
 		lblLeft.set_parent(this);
 		lblLeft.create(L"Left aligned", 1, 1, 0, 0, Static::STYLE | SS_LEFT);
+		lblLeft.font(Font(L"Arial", 14));
 		layout.define(lblLeft).width(260).height(24)
 			.centerHorizontally().constraintTop_toTopOf(nullptr);
 
 		lblCenter.set_parent(this);
-		lblCenter.create(L"Center aligned", 1, 1, 0, 0, Static::STYLE | SS_CENTER);
+		lblCenter.create(L"Center aligned", 1, 1, 0, 0, Static::STYLE | SS_CENTER | SS_CENTERIMAGE);
+		lblCenter.font(Font(L"Consolas", 15.f, 800, true, true));
 		layout.define(lblCenter).width(260).height(24)
 			.centerHorizontally().constraintTop_toBottomOf(lblLeft).marginTop(8);
 
 		lblRight.set_parent(this);
 		lblRight.create(L"Right aligned", 1, 1, 0, 0, Static::STYLE | SS_RIGHT);
+		lblRight.font(Font(L"System", 10.f, FW_NORMAL, true, false, true));
 		layout.define(lblRight).width(260).height(24)
 			.centerHorizontally().constraintTop_toBottomOf(lblCenter).marginTop(8);
 

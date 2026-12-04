@@ -19,12 +19,33 @@ namespace w32oop::def {
 
 namespace w32oop::ui {
 	class Font final : public w32GUIObject {
-	protected:
-		w32FontHandle _font;
+	public:
 		struct Configuration {
 			std::wstring name;
 			float size = 0; // 逻辑大小。将基于缩放系数自动转换为物理大小
-		} configuration;
+			int weight = FW_NORMAL;
+			bool italic = false; // Italic
+			bool underline = false; // Underline
+			bool strike = false; // StrikeOut
+			DWORD charset = DEFAULT_CHARSET;
+			DWORD quality = CLEARTYPE_QUALITY;
+			DWORD pitch_and_family = DEFAULT_PITCH | FF_DONTCARE;
+
+			// methods
+
+			// bold
+			bool bold() const noexcept {
+				return weight > FW_NORMAL;
+			}
+			// bold
+			void bold(bool value) noexcept {
+				weight = value ? FW_BOLD : FW_NORMAL;
+			}
+		};
+
+	protected:
+		w32FontHandle _font;
+		Configuration configuration;
 		float _scale_factor = 1.0f;
 
 	public:
@@ -34,9 +55,18 @@ namespace w32oop::ui {
 		/// 创建字体对象
 		/// </summary>
 		/// <param name="font_name">字体名称</param>
-		/// <param name="font_size">逻辑大小。将基于缩放系数自动转换为物理大小</param>
-		Font(std::wstring font_name, float font_size = 14.0f) {
-			configuration = Configuration{ .name = font_name, .size = font_size };
+		/// <param name="font_size">逻辑大小。将基于缩放系数自动转换为物理大小。默认：13epx</param>
+		Font(std::wstring font_name, float font_size = 13.0f) {
+			// 12(9pt) seems too small, 14(10.5pt) seems too big, so we use 13
+			configuration = Configuration{ .name = std::move(font_name), .size = font_size };
+			if (validate_configuration()) update();
+		}
+		/// <summary>
+		/// 创建字体对象
+		/// </summary>
+		template <typename... Args>
+			requires (sizeof...(Args) > 2) && std::constructible_from<Configuration, Args...>
+		Font(Args&&... args) : configuration(std::forward<Args>(args)...) {
 			if (validate_configuration()) update();
 		}
 		/// <summary>
@@ -90,23 +120,53 @@ namespace w32oop::ui {
 			if (failIfCreated) if (now_valid()) throw exceptions::font_already_created_exception();
 			update(true);
 		}
+		
+#define prop(thisName, thatName) \
+		inline decltype(configuration.thatName) thisName() const noexcept { return configuration.thatName; } \
+		inline void thisName(decltype(configuration.thatName) value) { \
+			if (configuration.thatName != value) { \
+				configuration.thatName = value; \
+				if (validate_configuration()) update(); \
+			} \
+		}
+#define bprop(thisName, thatName) \
+		inline decltype(configuration.thatName) thisName() const noexcept { return configuration.thatName; } \
+		inline void thisName(decltype(configuration.thatName) value = true) { \
+			if (configuration.thatName != value) { \
+				configuration.thatName = value; \
+				if (validate_configuration()) update(); \
+			} \
+		}
+#pragma region props
+		prop(name, name);
+		prop(size, size);
+		prop(weight, weight);
+		inline bool b() const noexcept {
+			return configuration.bold();
+		} inline void b(bool value = true) {
+			configuration.bold(value); if (validate_configuration()) update();
+		};
+		bprop(i, italic);
+		bprop(u, underline);
+		bprop(s, strike);
+#pragma endregion
+#undef bprop
+#undef prop
 
-		inline std::wstring name() const { return configuration.name; }
-		inline void name(std::wstring new_name) {
-			if (configuration.name != new_name) {
-				configuration.name = new_name;
-				if (validate_configuration()) update();
-			}
+	public:
+		const Configuration& getConfiguration() const noexcept {
+			return configuration;
+		}
+		void setConfiguration(const Configuration& value) {
+			configuration = value;
+			if (validate_configuration()) update();
+		}
+		void setConfiguration(Configuration&& value) {
+			configuration = std::move(value);
+			if (validate_configuration()) update();
 		}
 
-		inline float size() const { return configuration.size; }
-		inline void size(float new_size) {
-			if (configuration.size != new_size) {
-				configuration.size = new_size;
-				if (validate_configuration()) update();
-			}
-		}
-
+	public:
 		inline float scale_factor() const {
 			return _scale_factor;
 		}

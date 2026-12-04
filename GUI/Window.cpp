@@ -381,7 +381,7 @@ void Window::create() {
 		setup_info = nullptr;
 		if (!window_font.is_valid()) {
 			window_font = get_default_font();
-			window_font.update(true);
+			window_font.update(true); // fail fast
 		}
 		setup_event_handlers();
 		update_font();
