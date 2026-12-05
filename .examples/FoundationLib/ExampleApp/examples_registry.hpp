@@ -14,6 +14,7 @@
 #include "StatusBarExample.hpp"
 #include "TaskDialogExample.hpp"
 #include "AboutView.hpp"
+#include "OptionsView.hpp"
 #pragma endregion
 
 
@@ -66,6 +67,7 @@ static const std::vector<MyExample> Examples{
 	}),
 	MyExample(L"---", [](HWND) { return nullptr; }),
 	MyExample(L"About", [](HWND parent) { return std::make_shared<AboutView>(parent); }),
+	MyExample(L"Options", [](HWND parent) { return std::make_shared<OptionsView>(parent); }),
 	MyExample(L"Quit", [](HWND hwnd) {
 		if (dialog::confirm(hwnd, L"Are you sure?", L"Quit"))
 			PostMessageW(hwnd, WM_CLOSE, 0, 0);

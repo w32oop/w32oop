@@ -1,5 +1,6 @@
 ﻿#include "../../../w32use.hpp"
 #include "examples_registry.hpp"
+#include <TlHelp32.h>
 
 #pragma comment(linker,"\"/manifestdependency:type='win32' \
 name='Microsoft.Windows.Common-Controls' version='6.0.0.0' \
@@ -53,6 +54,33 @@ protected:
 	}
 };
 
+static DWORD GetParentIdentifier(DWORD Identifier) {
+	if (Identifier == 0) {
+		return 0;
+	}
+
+	DWORD dwParentId = 0;
+
+	HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (hSnapshot == INVALID_HANDLE_VALUE) {
+		return 0;
+	}
+
+	PROCESSENTRY32W pe = {};
+	pe.dwSize = sizeof(pe);
+	if (Process32FirstW(hSnapshot, &pe)) {
+		do {
+			if (pe.th32ProcessID == Identifier) {
+				dwParentId = pe.th32ParentProcessID;
+				break;
+			}
+		} while (Process32NextW(hSnapshot, &pe));
+	}
+
+	CloseHandle(hSnapshot);
+	return dwParentId;
+}
+
 static void BlockSubprocess() {
 	HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
 	if (!k32) { RaiseFailFastException(0, 0, 1); abort(); }
@@ -70,20 +98,123 @@ int WINAPI wWinMain(
 {
 	UNREFERENCED_PARAMETER(hInstance);
 	UNREFERENCED_PARAMETER(hPrevInstance);
-	UNREFERENCED_PARAMETER(pCmdLine);
 
+	Window::set_global_option(Window::Option_DebugMode, 1);
+
+	std::wstring action = pCmdLine;
+
+	if (action == L"/daemon") {
+		w32ProcessHandle hProcess = OpenProcess(SYNCHRONIZE, FALSE, GetParentIdentifier(GetCurrentProcessId()));
+		if (!hProcess.is_valid()) return GetLastError();
+		DWORD code = 0;
+		WaitForSingleObject(hProcess, INFINITE);
+		GetExitCodeProcess(hProcess, &code);
+		return (int)code;
+	}
+
+	if (!action.empty()) try {
+		auto options = w32oop::util::str::operations::toSplit(action, L",");
+		if (options.size() < size_t(Window::Option_Count - 1)) throw std::exception("Bad param");
+		for (Window::GlobalOptions i = Window::Option_Unknown; i < Window::Option_Count; i = Window::GlobalOptions(i + 1)) {
+			if (!i) continue;
+			Window::set_global_option(i, std::stoll(options.at(size_t(i) - 1)));
+		}
+	}
+	catch (std::exception& exc) {
+		dialog::TaskDialog().title(L"Error").instruction(L"Invalid startup command line detected")
+			.content(w32oop::util::str::converts::str_wstr(typeid(exc).name() + "\n"s + exc.what()))
+			.icon(dialog::TaskDialog::Icon::Error).common_buttons(TDCBF_CANCEL_BUTTON).show();
+		return ERROR_INVALID_PARAMETER;
+	}
+
+	w32ProcessHandle hDaemon = ([]() -> HANDLE {
+		STARTUPINFOW si{}; PROCESS_INFORMATION pi{};
+		auto app = make_unique<WCHAR[]>(32768);
+		if (!GetModuleFileNameW(NULL, app.get(), 32768)) return NULL;
+		WCHAR cmd[] = L"_ /daemon";
+		if (!CreateProcessW(app.get(), cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+			return NULL;
+		}
+		CloseHandle(pi.hThread);
+		return pi.hProcess;
+	})();
 	BlockSubprocess();
+	if (!hDaemon) {
+		ErrorChecker err;
+		dialog::alert(NULL, err.message(), L"Cannot Create Process", TD_ERROR_ICON);
+		return (int)err.get();
+	}
+
+	if (Window::get_global_option(Window::Option_DisableFrameworkDpiVirtualization)) {
+		HMODULE u32 = GetModuleHandleW(L"user32.dll");
+		if (u32) {
+			auto pf = (decltype(&SetThreadDpiAwarenessContext))GetProcAddress(u32, "SetThreadDpiAwarenessContext");
+			if (pf) if (!pf(DPI_AWARENESS_CONTEXT_UNAWARE)) {
+				dialog::alert(NULL, L"Cannot set awareness context", L"Error", TD_ERROR_ICON);
+			}
+		}
+	}
 
 	INITCOMMONCONTROLSEX icce{};
 	icce.dwSize = sizeof(icce);
 	icce.dwICC = ICC_ALL_CLASSES;
 	InitCommonControlsEx(&icce);
 
-	Window::set_global_option(Window::Option_DebugMode, 1);
+	start:
 	MainWindowClass window;
 	window.create();
 	window.set_main_window();
 	window.center();
 	window.show(nCmdShow);
-	return window.run();
+	int result = 0;
+	loop_start:
+	do { result = window.run(); } while (result == 0x1001);
+	if (result == 0x1002) {
+		window.set_main_window(false);
+		goto start;
+	}
+	if (result == 0x1003) {
+		wstring options;
+		for (Window::GlobalOptions i = Window::Option_Unknown; i < Window::Option_Count; i = Window::GlobalOptions(i + 1)) {
+			if (!i) continue;
+			options += to_wstring(Window::get_global_option(i));
+			options.push_back(L',');
+		}
+		options.pop_back();
+
+		STARTUPINFOEXW si{}; PROCESS_INFORMATION pi{};
+		std::unique_ptr<uint8_t[]> attributeList;
+		DWORD flags = CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT;
+		SIZE_T need{};
+		HANDLE temp = hDaemon;
+		InitializeProcThreadAttributeList(0, 1, 0, &need);
+		if (need && need < 32768) {
+			attributeList = make_unique<uint8_t[]>(need);
+			if (InitializeProcThreadAttributeList((PPROC_THREAD_ATTRIBUTE_LIST)attributeList.get(),
+				1, 0, &need)) {
+				UpdateProcThreadAttribute(
+					(PPROC_THREAD_ATTRIBUTE_LIST)attributeList.get(), 0,
+					PROC_THREAD_ATTRIBUTE_PARENT_PROCESS,
+					&temp,
+					sizeof(HANDLE),
+					NULL, NULL
+				);
+			}
+		}
+		si.StartupInfo.cb = sizeof(si);
+		si.lpAttributeList = PPROC_THREAD_ATTRIBUTE_LIST(attributeList ? attributeList.get() : nullptr);
+		auto app = make_unique<WCHAR[]>(32768);
+		if (!GetModuleFileNameW(NULL, app.get(), 32768)) return NULL;
+		wstring cmd = L"_ " + options;
+		if (!CreateProcessW(app.get(), cmd.data(), NULL, NULL, FALSE, flags, NULL, NULL, &si.StartupInfo, &pi)) {
+			dialog::alert(NULL, ErrorChecker().message(), L"Cannot Create Process", TD_ERROR_ICON);
+		}
+		else {
+			ResumeThread(pi.hThread);
+			CloseHandle(pi.hThread);
+			CloseHandle(pi.hProcess);
+		}
+		goto loop_start;
+	}
+	return result;
 }

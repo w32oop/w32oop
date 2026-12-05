@@ -40,15 +40,12 @@ protected:
     wstring str;
 
     void onCreated() {
-        text.set_parent(this);
         str = format(L"Trigger: Ctrl+Alt+{}", key);
-        text.create(str, 260, 20, 10, 10);
+        text.create(this, str, 260, 20, 10, 10);
 
-        pd.set_parent(this);
-        pd.create(L"Prevent default", 290, 20, 10, 40);
+        pd.create(this, L"Prevent default", 290, 20, 10, 40);
         pd.check();
-        bringToFrontWhenKeyPressed.set_parent(this);
-        bringToFrontWhenKeyPressed.create(L"Bring to front when hot-key is pressed", 290, 20, 10, 70);
+        bringToFrontWhenKeyPressed.create(this, L"Bring to front when hot-key is pressed", 290, 20, 10, 70);
 
         HotKeyOptions::Scope scope;
         if (mode == 1) {

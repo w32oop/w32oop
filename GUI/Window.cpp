@@ -4,7 +4,6 @@
 #include "../Utility/Memory.hpp"
 #include "../Utility/StringUtil/converts.hpp"
 #include "../System/Hooks.hpp"
-#include <winternl.h>
 using namespace std;
 using namespace w32oop;
 using namespace w32oop::util;
@@ -23,6 +22,19 @@ std::vector<HWND> w32oop::ui::GetAllChildWindows(HWND hParent) {
 	std::vector<HWND> childHandles;
 	EnumChildWindows(hParent, GetAllChildWindows__EnumChildProc, reinterpret_cast<LPARAM>(&childHandles));
 	return childHandles;
+}
+
+static bool IsDebuggerPresent2() {
+	bool value = false;
+	HMODULE k32 = LoadLibraryW(L"kernel32.dll");
+	if (k32) {
+		auto pf = (decltype(&IsDebuggerPresent))GetProcAddress(k32, "IsDebuggerPresent");
+		if (pf) {
+			value = pf();
+		}
+		FreeLibrary(k32);
+	}
+	return value;
 }
 
 
@@ -228,7 +240,7 @@ HWND Window::new_window() {
 		setup_info->style,
 		scaled(setup_info->x), scaled(setup_info->y),
 		scaled(setup_info->width), scaled(setup_info->height),
-		NULL, setup_info->hMenu, GetModuleHandleW(NULL), this
+		setup_info->parent, setup_info->hMenu, GetModuleHandleW(NULL), this
 	);
 }
 
@@ -273,8 +285,12 @@ bool Window::is_framework_dpi_virtualization_allowed() const {
 	return p->is_framework_dpi_virtualization_allowed();
 }
 
-Window::Window(const std::wstring& title, int width, int height, int x, int y, LONG style, LONG styleEx, HMENU hMenu) {
-	setup_info = new setup_info_class();
+Window::Window(
+	const std::wstring& title,
+	int width, int height, int x, int y,
+	LONG style, LONG styleEx, HMENU hMenu, HWND hParent
+) {
+	setup_info = std::make_unique<setup_info_class>();
 	setup_info->title = title;
 	setup_info->width = width;
 	setup_info->height = height;
@@ -282,6 +298,7 @@ Window::Window(const std::wstring& title, int width, int height, int x, int y, L
 	setup_info->style = style;
 	setup_info->styleEx = styleEx;
 	setup_info->hMenu = hMenu;
+	setup_info->parent = hParent;
 	_dpi_scale_factor = (float)w32oop::ui::internal::system_dpi_scale_factor();
 }
 
@@ -291,6 +308,7 @@ Window::Window() {
 }
 
 #define WINDOW_PROCESS_OBJECT_MEMBERS(use) \
+use(setup_info, other), \
 use(window_font, other), \
 use(class_name_, other), \
 use(__message_router, other), \
@@ -300,7 +318,6 @@ use(__invokeLaterList, other)
 w32oop_ui_window_move_value(hwnd, other); \
 w32oop_ui_window_move_value(old_wndproc, other); \
 w32oop_ui_window_move_value(_owner, other); \
-w32oop_ui_window_move_value(setup_info, other); \
 w32oop_ui_window_move_value(_created, other); \
 w32oop_ui_window_move_value(is_main_window, other); \
 w32oop_ui_window_move_value(_is_compositioning, other); \
@@ -325,10 +342,13 @@ Window& Window::operator=(Window&& other) noexcept {
 	w32oop_ui_window_move_assignment_start(other);
 
 	try {
-		if (setup_info) delete setup_info;
+		if (setup_info) std::exchange(setup_info, nullptr);
 		if (_MyLayoutManager) { _MyLayoutManager->detach(); _MyLayoutManager = nullptr; }
-		if (hwnd) {
+		if (hwnd) try {
 			destroy();
+		}
+		catch (...) {
+			std::terminate();
 		}
 
 		WINDOW_PROCESS_OBJECT_MEMBERS(w32oop_ui_window_move_object);
@@ -361,14 +381,14 @@ void Window::create() {
 		OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Creating window `")
 			+ class_name_ + L"` with style `"
 			+ std::to_wstring(int(setup_info->style)) + L"` and title `"
-			+ setup_info->title + L"`").c_str());
+			+ setup_info->title + L"`\n").c_str());
 	}
 	hwnd = new_window();
 	if (!hwnd) {
 		if (get_global_option(Option_DebugMode)) {
 			OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Cannot create window!! ")
 				+ std::to_wstring(GetLastError())
-				+ L" where CLASS_NAME = " + class_name_).c_str());
+				+ L" where CLASS_NAME = " + class_name_ + L"\n").c_str());
 		}
 		throw window_creation_failure_exception();
 	}
@@ -378,8 +398,12 @@ void Window::create() {
 			managed[hwnd] = this;
 		}
 		_XxxInternalFixDpiForWindow();
-		delete setup_info;
 		setup_info = nullptr;
+		if (get_global_option(Option_DisableFrameworkDpiVirtualization)) {
+			// to ensure consistent state (for those windows when created with global disabled, )
+			// (persist the field to its local store so that global option change doesnt affect it later)
+			set_framework_dpi_virtualization(false);
+		}
 		if (!window_font.is_valid()) {
 			window_font = get_default_font();
 			window_font.update(true); // fail fast
@@ -395,7 +419,7 @@ void Window::create() {
 		DestroyWindow(hwnd);
 		hwnd = nullptr;
 		if (get_global_option(Option_DebugMode)) {
-			OutputDebugStringA(("[w32oop::ui::Window]: Cannot create window: "s + exc.what()).c_str());
+			OutputDebugStringA(("[w32oop::ui::Window]: Cannot create window: "s + exc.what() + "\n").c_str());
 		}
 		throw;
 	}
@@ -406,7 +430,7 @@ void Window::create(
 	LONG style, LONG styleEx, HMENU hMenu
 ) {
 	if (_created) throw window_already_initialized_exception();
-	if (!setup_info) setup_info = new setup_info_class();
+	if (!setup_info) setup_info = std::make_unique<setup_info_class>();
 	setup_info->title = title;
 	setup_info->width = width;
 	setup_info->height = height;
@@ -414,6 +438,23 @@ void Window::create(
 	if (style) setup_info->style = style;
 	if (styleEx) setup_info->styleEx = styleEx;
 	if (!setup_info->hMenu) setup_info->hMenu = hMenu;
+	return create();
+}
+
+void Window::create(
+	HWND hParent, const std::wstring &title, int width, int height, int x, int y,
+	LONG style, LONG styleEx, HMENU hMenu
+) {
+	if (_created) throw window_already_initialized_exception();
+	if (!setup_info) setup_info = std::make_unique<setup_info_class>();
+	setup_info->title = title;
+	setup_info->width = width;
+	setup_info->height = height;
+	setup_info->x = x; setup_info->y = y;
+	if (style) setup_info->style = style;
+	if (styleEx) setup_info->styleEx = styleEx;
+	if (!setup_info->hMenu) setup_info->hMenu = hMenu;
+	if (!setup_info->parent) setup_info->parent = hParent;
 	return create();
 }
 
@@ -684,7 +725,7 @@ void Window::destroy() {
 	if (!DestroyWindow(hwnd)) {
 		if (get_global_option(Option_DebugMode)) {
 			OutputDebugStringW((std::wstring(L"[w32oop::ui::Window] Failed to destroy window ")
-				+ std::to_wstring((UINT_PTR)hwnd)).c_str());
+				+ std::to_wstring((UINT_PTR)hwnd) + L"\n").c_str());
 		}
 		throw window_destroy_failure_exception("Unable to destroy window");
 	}
@@ -777,7 +818,7 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 				// the message is evil!!
 				if (get_global_option(Option_DebugMode)) {
 					std::wstring message = L"The message is evil!! at " + to_wstring((ULONGLONG)(void*)hwnd) +
-						L", received WM_NOTIFY, lParam = " + to_wstring(lParam);
+						L", received WM_NOTIFY, lParam = " + to_wstring(lParam) + L"\n";
 					OutputDebugStringW(message.c_str());
 				}
 				return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -825,7 +866,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		break;
 
 	case WM_SIZE:
-		if (_MyLayoutManager) _MyLayoutManager->doLayout();
+		if (created() && _MyLayoutManager) _MyLayoutManager->doLayout();
 		break;
 		
 	case 0x02E2:
@@ -852,7 +893,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	case WM_ACTIVATE:
 		// focus management
 		if (get_global_option(Option_DisableFrameworkFocusManagement)) break;
-		if (wParam == WA_INACTIVE) {
+		if (LOWORD(wParam) == WA_INACTIVE) {
 			HWND mCurrentFocus = GetFocus();
 			if (mCurrentFocus && IsWindow(mCurrentFocus) && IsChild(hwnd, mCurrentFocus)) {
 				lastFocusedChild_ = mCurrentFocus;
@@ -862,7 +903,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	case WM_SETFOCUS:
 		if (get_global_option(Option_DisableFrameworkFocusManagement)) break;
 		if (lastFocusedChild_) {
-			if (lastFocusedChild_ && IsWindow(lastFocusedChild_)) {
+			if (lastFocusedChild_ && IsWindow(lastFocusedChild_) && IsChild(hwnd, lastFocusedChild_)) {
 				SetFocus(lastFocusedChild_);
 			}
 			lastFocusedChild_ = NULL;
@@ -944,9 +985,9 @@ void Window::dispatchEventForWindow(EventData& data) {
 			else if (get_global_option(Option_DebugMode)) {
 				string what = "[w32oop::ui::Window] [WARN]  Invalid event handler function in event handler,"
 					" message=" + to_string(data.message) + ", this=" + 
-					to_string((ULONGLONG)(void*)this);
+					to_string((ULONGLONG)(void*)this) + "\n";
 				OutputDebugStringA(what.c_str());
-				if (NtCurrentTeb()->ProcessEnvironmentBlock->BeingDebugged) DebugBreak();
+				if (IsDebuggerPresent2()) DebugBreak();
 			}
 			if (data.immediatePropagationStopped()) break;
 		}
@@ -954,8 +995,9 @@ void Window::dispatchEventForWindow(EventData& data) {
 			if (get_global_option(Option_DebugMode)) {
 				string what = "[w32oop::ui::Window] [ERROR] Unexpected exception in event handler: ";
 				what += e.what();
+				what += "\n";
 				OutputDebugStringA(what.c_str());
-				if (NtCurrentTeb()->ProcessEnvironmentBlock->BeingDebugged) DebugBreak();
+				if (IsDebuggerPresent2()) DebugBreak();
 			}
 			throw;
 		}
@@ -966,13 +1008,7 @@ void Window::dispatchEventForWindow(EventData& data) {
 }
 
 Window::~Window() {
-	try {
-		if (setup_info) {
-			delete setup_info;
-			setup_info = nullptr;
-		}
-	}
-	catch (...) {}
+	if (setup_info) setup_info = nullptr;
 	try {
 		if (hwnd) destroy();
 	}

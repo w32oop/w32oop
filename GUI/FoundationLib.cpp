@@ -35,8 +35,8 @@ HWND w32oop::ui::foundation::ChildControlWindow::new_window() {
 		setup_info->style,
 		scaled(setup_info->x), scaled(setup_info->y),
 		scaled(setup_info->width), scaled(setup_info->height),
-		parent_window,
-		(HMENU)(LONG_PTR)(ctlid), GetModuleHandle(NULL), this
+		setup_info->parent,
+		(HMENU)(LONG_PTR)(ctlid), GetModuleHandleW(NULL), this
 	);
 	if (!w) return NULL;
 	return w;
@@ -689,19 +689,19 @@ void w32oop::ui::foundation::StatusBar::handleDangerMessages(EventData& ev) {
 	ev.preventDefault();
 }
 
-HWND w32oop::ui::foundation::InputDialog::new_window() {
-	HWND w = CreateWindowExW(
-		setup_info->styleEx,
-		get_class_name().c_str(),
-		setup_info->title.c_str(),
-		setup_info->style,
-		scaled(setup_info->x), scaled(setup_info->y),
-		scaled(setup_info->width), scaled(setup_info->height),
-		parent_window,
-		0, GetModuleHandle(NULL), this
-	);
-	if (!w) return NULL;
-	return w;
+void w32oop::ui::foundation::TrackBar::onThumbPosChanging(EventData& ev) {
+	if (!callback) return;
+	NMTRBTHUMBPOSCHANGING data{};
+	if (!util::memory::MemoryChecker().read((NMTRBTHUMBPOSCHANGING*)ev.lParam, &data)) return;
+	DWORD min_ = (DWORD)send(TBM_GETRANGEMIN);
+	DWORD max_ = (DWORD)send(TBM_GETRANGEMAX);
+	if ((signed long)data.dwPos < (signed long)min_ || (signed long)data.dwPos >(signed long)max_) {
+		if ((signed long)data.dwPos < (signed long)min_) data.dwPos = min_;
+		if ((signed long)data.dwPos > (signed long)max_) data.dwPos = max_;
+		if (!util::memory::MemoryChecker().write((NMTRBTHUMBPOSCHANGING*)ev.lParam, &data)) return;
+	}
+	callback(ev);
+	if (ev.defaultPrevented()) ev.returnValue(TRUE);
 }
 
 void w32oop::ui::foundation::InputDialog::register_class_if_needed() {
@@ -911,7 +911,7 @@ void w32oop::ui::foundation::InputDialog::onDpiChanged(EventData& ev) {
 	promptFont = CreateFontW(s(20), 0, 0, 0,
 		FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
+		DEFAULT_PITCH | FF_DONTCARE, Window::get_default_font().name().c_str());
 	uiFont.scale_factor(m_scale);
 	if (this->editBox && this->accept && this->reject) {
 		this->editBox.update_dpi_scale_factor(m_scale);

@@ -29,33 +29,30 @@ namespace foundation {
 	class ChildControlWindow : public Window {
 	public:
 		ChildControlWindow(HWND parent, const std::wstring& title, int width, int height, int x = 0, int y = 0, LONG style = WS_CHILD, LONG styleEx = 0, unsigned long long ctlid_p = 0)
-			: ctlid(ctlid_p), Window(title, width, height, x, y, style, styleEx, HMENU(ctlid_p)), parent_window(parent) {
+			: ctlid(ctlid_p), Window(title, width, height, x, y, style, styleEx, HMENU(ctlid_p), parent) {
 		}
 		ChildControlWindow(ChildControlWindow&& other) noexcept :
 			w32oop_ui_window_move_ctor_super(Window, other)
 		{
-			w32oop_ui_window_move_value(parent_window, other);
 			w32oop_ui_window_move_value(ctlid, other);
 		}
 		ChildControlWindow& operator=(ChildControlWindow&& other) noexcept {
 			w32oop_ui_window_move_assignment_start(other);
 			w32oop_ui_window_move_super(Window, other);
-			w32oop_ui_window_move_value(parent_window, other);
 			w32oop_ui_window_move_value(ctlid, other);
 			w32oop_ui_window_move_assignment_end();
 		}
 		virtual void set_parent(HWND parent) {
-			this->parent_window = parent;
-			ChildControlWindow__set_parent_final_impl(this->parent_window);
+			if (setup_info) setup_info->parent = parent;
+			ChildControlWindow__set_parent_final_impl(parent);
 		}
 		virtual void set_parent(Window* pParent) {
-			if (pParent) this->parent_window = *pParent;
-			else this->parent_window = nullptr;
-			ChildControlWindow__set_parent_final_impl(this->parent_window);
+			HWND value = pParent ? *pParent : NULL;
+			if (setup_info) setup_info->parent = value;
+			ChildControlWindow__set_parent_final_impl(value);
 		}
 	protected:
 		unsigned long long ctlid;
-		HWND parent_window;
 		HWND new_window() override;
 	private:
 		void ChildControlWindow__set_parent_final_impl(HWND hWnd) {
@@ -921,7 +918,8 @@ protected:
 	}
 public:
 	void set_range(int min_, int max_) {
-		send(TBM_SETRANGE, TRUE, MAKELONG(min_, max_));
+		send(TBM_SETRANGEMIN, FALSE, (LPARAM)min_);
+		send(TBM_SETRANGEMAX, TRUE, (LPARAM)max_);
 	}
 	void set_page_size(int size) {
 		send(TBM_SETPAGESIZE, 0, size);
@@ -943,11 +941,7 @@ public:
 	}
 protected:
 	std::function<void(EventData&)> callback;
-	void onThumbPosChanging(EventData& ev) {
-		if (!callback) return;
-		callback(ev);
-		if (ev.defaultPrevented()) ev.returnValue(TRUE);
-	}
+	virtual void onThumbPosChanging(EventData& ev);
 public:
 	void onbeforechange(std::function<void(EventData&)> callback2) {
 		this->callback = callback2;
@@ -971,19 +965,19 @@ class InputDialog : public Window {
 public:
 	InputDialog(std::wstring title = L"Input", int width = 320, int height = 145, HWND ownerWindow = NULL) :
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
-			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN),
+			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, nullptr, ownerWindow),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
 		uiFont(Window::get_default_font()),
-		_logical_width(width), _logical_height(height), parent_window(ownerWindow)
+		_logical_width(width), _logical_height(height)
 	{
 		set_framework_dpi_virtualization(false);
 	};
 	InputDialog(HWND ownerWindow, std::wstring title = L"Input", int width = 320, int height = 145) :
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
-			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN),
+			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, nullptr, ownerWindow),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
 		uiFont(Window::get_default_font()),
-		_logical_width(width), _logical_height(height), parent_window(ownerWindow)
+		_logical_width(width), _logical_height(height)
 	{
 		set_framework_dpi_virtualization(false);
 	};
@@ -998,7 +992,6 @@ public:
 		w32oop_ui_window_move_value(m_scale, other);
 		w32oop_ui_window_move_value(_logical_width, other);
 		w32oop_ui_window_move_value(_logical_height, other);
-		w32oop_ui_window_move_value(parent_window, other);
 		w32oop_ui_window_move_object(promptFont, other);
 		w32oop_ui_window_move_object(uiFont, other);
 		w32oop_ui_window_move_value(rejected, other);
@@ -1019,7 +1012,6 @@ public:
 		w32oop_ui_window_move_value(m_scale, other);
 		w32oop_ui_window_move_value(_logical_width, other);
 		w32oop_ui_window_move_value(_logical_height, other);
-		w32oop_ui_window_move_value(parent_window, other);
 		w32oop_ui_window_move_object(promptFont, other);
 		w32oop_ui_window_move_object(uiFont, other);
 		w32oop_ui_window_move_value(rejected, other);
@@ -1040,8 +1032,6 @@ protected:
 
 	float m_scale = 1.0f;
 	int _logical_width = 320, _logical_height = 145;
-	HWND parent_window;
-	HWND new_window() override;
 	void register_class_if_needed() override;
 	std::wstring prompt;
 	Static staticVirtualA11yHelper;

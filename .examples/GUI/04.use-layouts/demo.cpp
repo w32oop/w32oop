@@ -26,8 +26,7 @@ private:
 		layout1.orientation(LinearLayout::Orientation::Vertical);
 		layout1.define(layout).width(300).margin(10).gravityCenter();
 
-		text1.set_parent(hwnd);
-		text1.create(L"Centered Text", 300, 1, 0, 0, text1.STYLE | SS_CENTER | SS_CENTERIMAGE);
+		text1.create(this, L"Centered Text", 300, 1, 0, 0, text1.STYLE | SS_CENTER | SS_CENTERIMAGE);
 		layout.define(text1)
 			.constraintStart_toStartOf(nullptr).constraintTop_toTopOf(nullptr).constraintEnd_toEndOf(nullptr) // You can use nullptr to specify @parent
 			.width(layout.MATCH_CONSTRAINT).height(30);
@@ -35,16 +34,13 @@ private:
 		// Our layout manager is similar to Google's ConstraintLayout, so if you are not sure about its usage,
 		// feel free to check Google's documentations and ask for artificial intelligence models
 
-		button2.set_parent(hwnd);
-		button2.create(L"Button 2", 300, 1);
+		button2.create(this, L"Button 2", 300, 1);
 		layout.define(button2)
 			.constraintStart_toStartOf(nullptr).constraintTop_toBottomOf(text1).constraintEnd_toEndOf(nullptr) // you can also specify it manually
 			.width(layout.MATCH_CONSTRAINT).height(30).marginTop(10);
 
-		button3.set_parent(hwnd);
-		button3.create(L"Button 3", 300, 1);
-		button4.set_parent(hwnd);
-		button4.create(L"Button 4", 300, 1);
+		button3.create(this, L"Button 3", 300, 1);
+		button4.create(this, L"Button 4", 300, 1);
 
 		layout.define(button3)
 			.constraintStart_toStartOf(nullptr).constraintTop_toBottomOf(button2).constraintEnd_toStartOf(button4)

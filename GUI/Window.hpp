@@ -244,13 +244,14 @@ protected:
 
 	virtual HWND new_window();
 
-	class setup_info_class {
-	public:
+	struct setup_info_class {
 		std::wstring title;
 		int width = 0, height = 0, x = 0, y = 0;
-		LONG style = WS_OVERLAPPED, styleEx = 0; 
+		LONG style = WS_OVERLAPPED, styleEx = 0;
+		HWND parent = NULL; // parent or owner
 		HMENU hMenu = 0;
-	} *setup_info;
+	};
+	std::unique_ptr<setup_info_class> setup_info;
 
 
 	virtual void transfer_ownership() final {
@@ -291,7 +292,8 @@ public:
 		int y = 0,
 		LONG style = WS_OVERLAPPED,
 		LONG styleEx = WS_EX_CONTROLPARENT,
-		HMENU hMenu = nullptr
+		HMENU hMenu = nullptr,
+		HWND hParent = NULL
 	);
 	Window();
 	virtual ~Window();
@@ -338,6 +340,32 @@ public:
 		LONG styleEx = 0,
 		HMENU hMenu = nullptr
 	) final;
+	virtual void create(
+		HWND hParent,
+		const std::wstring& title,
+		int width = 1,
+		int height = 1,
+		int x = 0,
+		int y = 0,
+		LONG style = 0,
+		LONG styleEx = 0,
+		HMENU hMenu = nullptr
+	) final;
+	virtual void create(
+		Window* pParent,
+		const std::wstring& title,
+		int width = 1,
+		int height = 1,
+		int x = 0,
+		int y = 0,
+		LONG style = 0,
+		LONG styleEx = 0,
+		HMENU hMenu = nullptr
+	) final {
+		if (!pParent) throw exceptions::window_not_valid_exception();
+		if (!pParent->hwnd) throw exceptions::window_illegal_state_exception();
+		return create(pParent->hwnd, title, width, height, x, y, style, styleEx, hMenu);
+	}
 	virtual bool created() const final;
 
 	// 添加子窗口（类似appendChild）

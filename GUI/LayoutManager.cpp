@@ -33,6 +33,7 @@ namespace {
 		line += manager;
 		line += L"]: ";
 		line += text;
+		line += L"\n";
 		OutputDebugStringW(line.c_str());
 	}
 

@@ -21,12 +21,11 @@ protected:
     Static text;
     bool unsaved = false;
     void onCreated() {
-        edit.set_parent(this); // this is ugly, isn't it? we are also exploring a better API interface to express the parent-child relationship
+        edit.set_parent(this); // this is ugly, isn't it? so we are going to introduce another method later
         edit.create(L"Write something here...", 300, 200, 10, 10, Edit::STYLE | ES_MULTILINE | ES_WANTRETURN);
-        save.set_parent(this);
-        save.create(L"Save && Copy", 150, 30, 10, 240);
-        text.set_parent(this);
-        text.create(L"nothing to be saved", 300, 30, 220, 240);
+
+        save.create(hwnd, L"Save && Copy", 150, 30, 10, 240); // much better! Isn't it?
+        text.create(this, L"nothing to be saved", 300, 30, 220, 240); // this is also supported and might be better for object oriented programming
 
         edit.onChange([this](EventData&) {
             unsaved = true;

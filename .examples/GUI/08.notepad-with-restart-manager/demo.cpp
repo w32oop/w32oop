@@ -70,32 +70,28 @@ namespace MyDemo {
     protected:
         void onCreated() override {
             // 创建 [打开文件] 按钮
-            btnOpen.set_parent(*this);
-            btnOpen.create(L"打开文件", 80, 30, 0, 0);
+            btnOpen.create(this, L"打开文件", 80, 30, 0, 0);
             layout.define(btnOpen)
                 .constraintStart_toStartOf(nullptr).constraintTop_toTopOf(nullptr)
                 .width(80).height(30).marginStart(10).marginTop(10);
             btnOpen.onClick([this](EventData &) { openFile(); });
 
             // 创建 [保存文件] 按钮
-            btnSave.set_parent(*this);
-            btnSave.create(L"保存文件", 80, 30, 0, 0);
+            btnSave.create(this, L"保存文件", 80, 30, 0, 0);
             layout.define(btnSave)
                 .constraintStart_toEndOf(btnOpen).constraintTop_toTopOf(nullptr)
                 .width(80).height(30).marginStart(10).marginTop(10);
             btnSave.onClick([this](EventData &) { saveFile(); });
 
             // 创建 [另存为] 按钮
-            btnSaveAs.set_parent(*this);
-            btnSaveAs.create(L"另存为", 80, 30, 0, 0);
+            btnSaveAs.create(this, L"另存为", 80, 30, 0, 0);
             layout.define(btnSaveAs)
                 .constraintStart_toEndOf(btnSave).constraintTop_toTopOf(nullptr)
                 .width(80).height(30).marginStart(10).marginTop(10);
             btnSaveAs.onClick([this](EventData &) { saveFile(true); });
 
             // 创建文件路径显示框（只读）
-            lblFilePath.set_parent(*this);
-            lblFilePath.create(L"当前文件：无", 300, 30, 0, 0);
+            lblFilePath.create(this, L"当前文件：无", 300, 30, 0, 0);
             layout.define(lblFilePath)
                 .constraintStart_toEndOf(btnSaveAs).constraintEnd_toEndOf(nullptr)
                 .constraintTop_toTopOf(nullptr)
@@ -109,8 +105,7 @@ namespace MyDemo {
                 L"NSimsun");
 
             // 创建多行编辑框
-            txtEditor.set_parent(*this);
-            txtEditor.create(L"", 620, 400, 0, 0,
+            txtEditor.create(this, L"", 620, 400, 0, 0,
                 WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL | ES_AUTOVSCROLL | ES_MULTILINE | ES_WANTRETURN | WS_HSCROLL | WS_VSCROLL);
             layout.define(txtEditor)
                 .constraintStart_toStartOf(nullptr).constraintEnd_toEndOf(nullptr)

@@ -81,8 +81,12 @@ namespace w32oop::util::memory {
 				throw memory_check_failed_exception();
 			}
 		}
-		template<typename Ty> void write(Ty* address, const void* value) {
-			return write(address, value, sizeof(Ty));
+		template<typename Ty> bool write(Ty* address, const void* value) {
+			SIZE_T nWritten = 0;
+			if (!WriteProcessMemory2(GetCurrentProcess(), address, value, sizeof(Ty), &nWritten) || nWritten != sizeof(Ty)) {
+				return false;
+			}
+			return true;
 		}
 		bool writable(void* address, size_t size) {
 			try {

@@ -45,16 +45,14 @@ protected:
 	}
 
 	void onCreated() override {
-		pathEdit.set_parent(this);
-		pathEdit.create(L"", 1, 1);
+		pathEdit.create(this, L"", 1, 1);
 		layout.define(pathEdit)
 			.constraintStart_toStartOf(nullptr).constraintTop_toTopOf(nullptr)
 			.constraintEnd_toStartOf(goButton)
 			.width(ConstraintLayout::MATCH_CONSTRAINT).height(28)
 			.marginStart(0).marginTop(0).marginEnd(8);
 
-		goButton.set_parent(this);
-		goButton.create(L"Go to", 1, 1);
+		goButton.create(this, L"Go to", 1, 1);
 		layout.define(goButton)
 			.constraintEnd_toEndOf(nullptr).constraintTop_toTopOf(nullptr)
 			.width(90).height(28).marginTop(0).marginEnd(0);
@@ -62,8 +60,7 @@ protected:
 			navigate(pathEdit.text());
 		});
 
-		list.set_parent(this);
-		list.create(L"", 1, 1);
+		list.create(this, L"", 1, 1);
 		list.set_columns({
 			{ L"Name", 280 },
 			{ L"Type", 110 },
