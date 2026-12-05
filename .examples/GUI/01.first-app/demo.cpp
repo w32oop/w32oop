@@ -18,7 +18,7 @@ protected:
         event.preventDefault();
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
-        TextOutW(hdc, 10, 10, L"You did it!", 11);
+        TextOutW(hdc, scaled(10), scaled(10), L"You did it!", 11);
         EndPaint(hwnd, &ps);
     }
     virtual void setup_event_handlers() override {

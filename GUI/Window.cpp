@@ -1199,6 +1199,7 @@ void Window::m_onCreated() {
 				suggested->bottom - suggested->top,
 				SWP_NOZORDER | SWP_NOACTIVATE);
 		}
+		update_font();
 		if (_MyLayoutManager) _MyLayoutManager->doLayout();
 		ev.returnValue(0);
 	});

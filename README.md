@@ -52,15 +52,22 @@ It is not exactly very simple to use this product, but it is also quite simple. 
 
 You can build the product using CMake and then link it to your product.
 
-1. Install CMake if you didn't install it
-2. Open the product directory using CMake
-3. Click the `Configure` button and choose the suitable options
-4. Click the `Generate` button after you chose the suitable options
-5. Click the `Open Project` button to open the generated project
-6. Press `Ctrl+Shift+B` to build
-7. Close the window after the build completes
-8. Open the directory you chose for the project generated
-9. Completed! The static library should appear under the configuration your chosen (for example, if you chose `Release`, it will be `Release/w32oop.lib`)
+1. Download the product to your local disk
+2. Install CMake if you didn't install it
+3. Install a suitable compiler such as Microsoft Visual Studio
+4. Launch CMake application
+5. Either click the `Browse Source…` button or paste the product path to the `Where is the source code:` edit box
+6. Click the `Configure` button
+7. If the page says `Build directory does not exist, should I create it?` please click `&Yes`
+8. Choose the suitable `generator` and `platform` in the page, and make sure the platform match your application (such as `x64`)
+9. Click `Finish` button
+10. When the page shows a lot of fields in red, please choose the suitable options for you and then click the `Generate` button
+11. After there is no more red fields, click the `Open Project` button to open the generated project
+12. Choose the suitable configuration in the window, such as `Debug`, `MinSizeRel`, `Release` or `RelWithDebInfo`
+13. Press `Ctrl+Shift+B` to build if you are using Microsoft Visual Studio
+14. Close the window after the build completes
+15. Open the directory you chose for the project generated
+16. Completed! The static library should appear under the configuration your chosen (for example, if you chose `Release`, it will be `Release/w32oop.lib`)
 
 To learn more about how to link it to your product, please try to ask a large language model.
 
