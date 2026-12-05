@@ -774,7 +774,6 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 	accept.onClick([this](EventData&) { rejected = false; close(); });
 	reject.onClick([this](EventData&) { rejected = true; close(); });
 	uiFont.scale_factor(m_scale);
-	editBox.set_font_object(uiFont);
 	accept.set_font_object(uiFont);
 	reject.set_font_object(uiFont);
 
@@ -800,12 +799,11 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 	register_hot_key(0, 0, 0, VK_ESCAPE, onCancel, HotKeyOptions::Windowed);
 
 	// 在这里创建 paint 中所需的字体。
-	promptFont = CreateFontW(
-		s(20), 0, 0, 0,
-		FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		DEFAULT_PITCH | FF_DONTCARE, Window::get_default_font().name().c_str()
-	);
+	promptFont = Font(Window::get_default_font().name(), 15);
+	promptFont.scale_factor(m_scale);
+	editBox.set_font_object(promptFont);
+	systemFont = Font(L"System", 16);
+	systemFont.scale_factor(m_scale);
 
 	// 布局控件
 	isCreated = true;
@@ -841,19 +839,19 @@ void w32oop::ui::foundation::InputDialog::paint(EventData& ev) {
 	}
 	{
 		// 保存原始 DC 状态
-		HFONT oldFont = (HFONT)SelectObject(dc, uiFont.get());
+		HFONT oldFont = (HFONT)SelectObject(dc, promptFont.get());
 		COLORREF oldColor = SetTextColor(dc, RGB(0, 0, 0));
 		int oldBkMode = SetBkMode(dc, TRANSPARENT);
 
-		// 标题栏： uiFont
+		// 标题栏： promptFont
 		RECT textRect = { s(10), 1, w - s(50), s(39) };
 		DrawTextW(dc, text().c_str(), -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 		// prompt： promptFont
-		SelectObject(dc, promptFont.get());
+		//SelectObject(dc, promptFont.get());
 		textRect = { s(10), s(45), w - s(20), s(65) };
 		DrawTextW(dc, prompt.c_str(), -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-		// 关闭按钮： uiFont
-		SelectObject(dc, uiFont.get());
+		// 关闭按钮： systemFont
+		SelectObject(dc, systemFont.get());
 		SetTextColor(dc, RGB(0xFF, 0xFF, 0xFF));
 		textRect = { w - s(40), 1, w - 1, s(40) };
 		DrawTextW(dc, L"x", -1, &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -907,11 +905,8 @@ void w32oop::ui::foundation::InputDialog::onDpiChanged(EventData& ev) {
 	if (new_scale == m_scale) return;
 	m_scale = new_scale;
 
-	// 自绘字体大小随新缩放系数重建（赋值会自动释放旧字体）
-	promptFont = CreateFontW(s(20), 0, 0, 0,
-		FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		DEFAULT_PITCH | FF_DONTCARE, Window::get_default_font().name().c_str());
+	promptFont.scale_factor(m_scale);
+	systemFont.scale_factor(m_scale);
 	uiFont.scale_factor(m_scale);
 	if (this->editBox && this->accept && this->reject) {
 		this->editBox.update_dpi_scale_factor(m_scale);
@@ -969,7 +964,7 @@ void w32oop::ui::foundation::InputDialog::onGetMinMax(EventData& ev) {
 	PMINMAXINFO info = (PMINMAXINFO)ev.lParam;
 	if (!info || !util::memory::MemoryChecker().validate(info)) return;
 	info->ptMinTrackSize.x = (std::max)(info->ptMinTrackSize.x, static_cast<LONG>(s(100)));
-	info->ptMinTrackSize.y = (std::max)(info->ptMinTrackSize.y, static_cast<LONG>(s(145)));
+	info->ptMinTrackSize.y = (std::max)(info->ptMinTrackSize.y, static_cast<LONG>(s(DEFAULT_HEIGHT)));
 	ev.returnValue(0);
 }
 
@@ -995,7 +990,7 @@ void w32oop::ui::foundation::InputDialog::setMultiple(bool multiple) {
 	// 由于创建后无法修改样式，只能先销毁再创建
 	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | (multiple ? v : 0));
 	editBox.create();
-	editBox.set_font_object(uiFont);
+	editBox.set_font_object(promptFont);
 	post(WM_SIZE); // 更新布局
 }
 

@@ -963,20 +963,22 @@ concept InputDialog_ValueTypes = std::same_as<T, std::wstring> ||
 // One-time use. To reuse please create new instance
 class InputDialog : public Window {
 public:
-	InputDialog(std::wstring title = L"Input", int width = 320, int height = 145, HWND ownerWindow = NULL) :
+	constexpr static int DEFAULT_WIDTH = 320;
+	constexpr static int DEFAULT_HEIGHT = 144;
+	InputDialog(std::wstring title = L"Input", int width = DEFAULT_WIDTH, int height = DEFAULT_HEIGHT, HWND ownerWindow = NULL) :
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
 			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, nullptr, ownerWindow),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
-		uiFont(Window::get_default_font()),
+		uiFont(Window::get_default_font().name()),
 		_logical_width(width), _logical_height(height)
 	{
 		set_framework_dpi_virtualization(false);
 	};
-	InputDialog(HWND ownerWindow, std::wstring title = L"Input", int width = 320, int height = 145) :
+	InputDialog(HWND ownerWindow, std::wstring title = L"Input", int width = DEFAULT_WIDTH, int height = DEFAULT_HEIGHT) :
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
 			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, nullptr, ownerWindow),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
-		uiFont(Window::get_default_font()),
+		uiFont(Window::get_default_font().name()),
 		_logical_width(width), _logical_height(height)
 	{
 		set_framework_dpi_virtualization(false);
@@ -1031,13 +1033,13 @@ protected:
 	}
 
 	float m_scale = 1.0f;
-	int _logical_width = 320, _logical_height = 145;
+	int _logical_width = DEFAULT_WIDTH, _logical_height = DEFAULT_HEIGHT;
 	void register_class_if_needed() override;
 	std::wstring prompt;
 	Static staticVirtualA11yHelper;
 	Edit editBox;
 	Button accept, reject;
-	w32FontHandle promptFont;
+	Font promptFont, systemFont;
 	Font uiFont;
 	bool rejected = true;
 	bool isActive = true;
