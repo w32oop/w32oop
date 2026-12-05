@@ -100,7 +100,8 @@ namespace w32oop::util::memory {
 	};
 
 	template <typename Ty>
-	concept CharacterType = std::same_as<Ty, char> || std::same_as<Ty, wchar_t>;
+	concept CharacterType = std::same_as<Ty, char> || std::same_as<Ty, wchar_t> ||
+		std::same_as<Ty, char8_t> || std::same_as<Ty, char16_t> || std::same_as<Ty, char32_t>;
 	
 	template <typename Ty, typename ResultTy = std::basic_string<Ty, std::char_traits<Ty>, std::allocator<Ty>>>
 		requires CharacterType<Ty> && std::is_same_v<ResultTy, std::basic_string<Ty, std::char_traits<Ty>, std::allocator<Ty>>>

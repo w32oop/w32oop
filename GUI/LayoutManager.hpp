@@ -203,7 +203,7 @@ namespace w32oop::ui {
 		Orientation orientation_ = Orientation::Vertical;
 		Gravity content_gravity_ = Gravity::Start;
 
-		void register_node(LayoutRef target);
+		LinearParams* register_node(LayoutRef target);
 		void collect_intrinsics();
 		void validate() const;
 		void layout_children() override;
@@ -333,7 +333,7 @@ namespace w32oop::ui {
 		std::unordered_map<LayoutRef, ConstraintParams, LayoutRef::Hash> params;
 		std::vector<LayoutRef> order;
 
-		void register_node(LayoutRef target);
+		ConstraintParams* register_node(LayoutRef target);
 		void collect_intrinsics();
 		void validate() const;
 		void layout_children() override;

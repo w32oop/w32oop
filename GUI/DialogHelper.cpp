@@ -38,11 +38,11 @@ HRESULT w32oop::ui::dialog::TaskDialog::StaticCallback(
 	_In_ LONG_PTR lpRefData
 ) {
 	w32oop::ui::dialog::TaskDialog* that = nullptr;
-	try {
+	{
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
-		if (managed.contains(lpRefData)) that = managed.at(lpRefData);
+		auto it = managed.find(lpRefData);
+		if (it != managed.end()) that = it->second;
 	}
-	catch (...) {}
 	if (!that) return S_OK;
 	return that->MyCallback(hwnd, msg, wParam, lParam);
 }
@@ -311,11 +311,11 @@ bool w32oop::ui::dialog::TaskDialog::show() {
 	BOOL checkedTemp = FALSE;
 	auto res = TaskDialogIndirect(&runtime->c, &nButtonTemp, &nRadioTemp, &checkedTemp);
 	decltype(this) newThis = nullptr;
-	try {
+	{
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
-		if (managed.contains(local_id)) newThis = managed.at(local_id);
+		auto it = managed.find(local_id);
+		if (it != managed.end()) newThis = it->second;
 	}
-	catch (...) {}
 	if (!newThis) newThis = this;
 	{
 		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Exclusive);

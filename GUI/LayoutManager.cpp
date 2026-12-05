@@ -174,21 +174,22 @@ std::size_t LayoutRef::Hash::operator()(const LayoutRef& ref) const noexcept {
 // ConstraintLayout
 // ---------------------------------------------------------------------------
 
-void ConstraintLayout::register_node(LayoutRef target) {
-	if (!target.valid() || target.layout() == this) return;
-	ConstraintParams& p = params[target];
+ConstraintLayout::ConstraintParams* ConstraintLayout::register_node(LayoutRef target) {
+	if (!target.valid() || target.layout() == this) return nullptr;
+	auto it = params.try_emplace(target).first;
+	ConstraintParams& p = it->second;
 	p.target = target;
 	if (std::find(order.begin(), order.end(), target) == order.end()) {
 		order.push_back(target);
 	}
+	return &p;
 }
 
 ConstraintLayout::Builder ConstraintLayout::define(LayoutRef target) {
 	if (!target.valid() || target.layout() == this) {
 		throw std::invalid_argument("ConstraintLayout::define: invalid or self target");
 	}
-	register_node(target);
-	return Builder(this, &params.at(target));
+	return Builder(this, register_node(target));
 }
 
 void ConstraintLayout::remove(LayoutRef target) {
@@ -279,7 +280,7 @@ void ConstraintLayout::layout_children() {
 			const Link* links[4] = { &p.top, &p.bottom, &p.start, &p.end };
 			for (const Link* link : links) {
 				if (!link->set || !link->target.valid()) continue;
-				if (!params.contains(link->target)) missing.push_back(link->target);
+				if (params.find(link->target) == params.end()) missing.push_back(link->target);
 			}
 		}
 		for (const LayoutRef& node : missing) register_node(node);
@@ -501,21 +502,22 @@ void ConstraintLayout::layout_children() {
 // LinearLayout
 // ---------------------------------------------------------------------------
 
-void LinearLayout::register_node(LayoutRef target) {
-	if (!target.valid() || target.layout() == this) return;
-	LinearParams& p = params[target];
+LinearLayout::LinearParams* LinearLayout::register_node(LayoutRef target) {
+	if (!target.valid() || target.layout() == this) return nullptr;
+	auto it = params.try_emplace(target).first;
+	LinearParams& p = it->second;
 	p.target = target;
 	if (std::find(order.begin(), order.end(), target) == order.end()) {
 		order.push_back(target);
 	}
+	return &p;
 }
 
 LinearLayout::Builder LinearLayout::define(LayoutRef target) {
 	if (!target.valid() || target.layout() == this) {
 		throw std::invalid_argument("LinearLayout::define: invalid or self target");
 	}
-	register_node(target);
-	return Builder(this, &params.at(target));
+	return Builder(this, register_node(target));
 }
 
 void LinearLayout::remove(LayoutRef target) {

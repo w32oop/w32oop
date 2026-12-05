@@ -4,6 +4,7 @@
 #include "../Utility/Memory.hpp"
 #include "../Utility/StringUtil/converts.hpp"
 #include "../System/Hooks.hpp"
+#include <winternl.h>
 using namespace std;
 using namespace w32oop;
 using namespace w32oop::util;
@@ -267,9 +268,9 @@ bool Window::is_framework_dpi_virtualization_allowed() const {
 	if (!((!get_global_option(Option_DisableFrameworkDpiVirtualization)) &&
 		(!_disable_framework_dpi_virtualization_for_this_window))) return false;
 	// TODO: add caching to improve perf
-	if (!has_managed_parent()) return true;
-	const Window& p = parent();
-	return p.is_framework_dpi_virtualization_allowed();
+	const Window* p = try_parent();
+	if (!p) return true;
+	return p->is_framework_dpi_virtualization_allowed();
 }
 
 Window::Window(const std::wstring& title, int width, int height, int x, int y, LONG style, LONG styleEx, HMENU hMenu) {
@@ -420,6 +421,63 @@ bool Window::created() const {
 	return _created;
 }
 
+bool Window::has_parent() const {
+	HWND temp = GetAncestor(hwnd, GA_PARENT);
+	HWND temp2 = GetDesktopWindow();
+	return temp && (temp != hwnd) && (temp != temp2);
+}
+
+bool Window::has_managed_parent() const {
+	HWND p = GetAncestor(hwnd, GA_PARENT);
+	return p && is_framework_window(p);
+}
+
+Window& Window::parent() {
+	validate_hwnd();
+	HWND parent = GetAncestor(hwnd, GA_PARENT);
+	if (!parent) throw window_has_no_parent_exception();
+	util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
+	auto it = managed.find(parent);
+	if (it != managed.end() && it->second) return *it->second;
+	throw window_parent_not_managed_exception();
+}
+
+const Window& Window::parent() const {
+	validate_hwnd();
+	HWND parent = GetAncestor(hwnd, GA_PARENT);
+	if (!parent) throw window_has_no_parent_exception();
+	util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
+	auto it = managed.find(parent);
+	if (it != managed.end() && it->second) return *it->second;
+	throw window_parent_not_managed_exception();
+}
+
+Window* Window::try_parent() {
+	if (hwnd) {
+		if (HWND parent = GetAncestor(hwnd, GA_PARENT)) {
+			util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
+			auto it = managed.find(parent);
+			if (it != managed.end() && it->second) {
+				return it->second;
+			}
+		}
+	}
+	return nullptr;
+}
+
+const Window* Window::try_parent() const {
+	if (hwnd) {
+		if (HWND parent = GetAncestor(hwnd, GA_PARENT)) {
+			util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
+			auto it = managed.find(parent);
+			if (it != managed.end() && it->second) {
+				return it->second;
+			}
+		}
+	}
+	return nullptr;
+}
+
 bool Window::force_focus(DWORD timeout) {
 #ifdef W32OOP_GUI_USE_FORCE_FOCUS
 	HWND fg = GetForegroundWindow();
@@ -496,7 +554,7 @@ RECT Window::client_rect() const {
 }
 
 void Window::center(HWND parent) {
-	if (!parent) parent = GetParent(hwnd);
+	if (!parent) parent = GetParent(hwnd); // parent or owner
 	center(hwnd, parent);
 }
 void Window::center(HWND hwnd, HWND parent) {
@@ -656,10 +714,11 @@ LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		CREATESTRUCT* pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
 		pThis = reinterpret_cast<Window*>(pCreate->lpCreateParams);
 	}
-	else try {
+	else {
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
-		pThis = managed.at(hwnd);
-	} catch (...) { pThis = nullptr; }
+		auto it = managed.find(hwnd);
+		if (it != managed.end()) pThis = it->second;
+	}
 
 	if (pThis) {
 		auto result = pThis->_MyWndProc(msg, wParam, lParam);
@@ -727,22 +786,20 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 			//notifCode = hdr.idFrom;
 			notifCode = hdr.code;
 		}
-		try {
-			Window* target;
-			{
-				SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
-				target = managed.at(targetWindow);
-			}
-			// TODO: 这里可能在极端条件下锁解锁但窗口被销毁，但如果直接整体锁定又可能导致死锁
-			// 目前暂时没有良好解决方案，只能尽量避免同一个窗口的控件在另一个线程中创建。
-
-			// 对于通知消息，处理程序收到的 wParam 是原始消息的消息值；lParam 包含控件句柄，没有必要，被舍弃。
-			return target->dispatchMessageToWindowAndGetResult(msg_t(notifCode + WINDOW_NOTIFICATION_CODES), (UINT)msg, lParam, true);
+		Window* target = nullptr;
+		{
+			SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
+			auto it = managed.find(targetWindow);
+			if (it != managed.end()) target = it->second;
 		}
-		catch (std::out_of_range&) {
-			// 找不到对应的窗口
+		// TODO: 这里可能在极端条件下锁解锁但窗口被销毁，但如果直接整体锁定又可能导致死锁
+		// 目前暂时没有良好解决方案，只能尽量避免同一个窗口的控件在另一个线程中创建。
+		if (!target) {
 			return default_handler(hwnd, msg, wParam, lParam);
 		}
+		// 对于通知消息，处理程序收到的 wParam 是原始消息的消息值；lParam 包含控件句柄，没有必要，被舍弃。
+		return target->dispatchMessageToWindowAndGetResult(
+			msg_t(notifCode + WINDOW_NOTIFICATION_CODES), (UINT)msg, lParam, true);
 	}
 	// 现在源窗口应该就是我们的窗口了。
 	// 直接处理
@@ -756,16 +813,14 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 			// 转发到控件。
 			// https://learn.microsoft.com/zh-cn/windows/win32/controls/control-messages
 			auto controls = GetAllChildWindows(hwnd);
-			for (auto hwnd : controls) try {
-				HWND w;
+			for (HWND child : controls) {
+				bool isManaged = false;
 				{
 					SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
-					if (!managed.contains(hwnd)) continue;
-					w = *managed.at(hwnd);
+					isManaged = managed.find(child) != managed.end();
 				}
-				if (w) SendMessageW(w, (UINT)msg, wParam, lParam);
+				if (isManaged) SendMessageW(child, (UINT)msg, wParam, lParam);
 			}
-			catch (...) {}
 		}
 		break;
 
@@ -783,7 +838,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 
 	case WM_IME_STARTCOMPOSITION:
 		_is_compositioning = true;
-		if (has_managed_parent()) parent()._MyInternalWndProc(msg, wParam, lParam); // forward to parent
+		if (auto p = try_parent()) p->_MyInternalWndProc(msg, wParam, lParam); // forward to parent
 		break;
 
 	case WM_NCACTIVATE:
@@ -791,7 +846,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		[[fallthrough]]; // deactivated
 	case WM_IME_ENDCOMPOSITION:
 		invokeLater([](Window* w, EventData&) { w->_is_compositioning = false; });
-		if (has_managed_parent()) parent()._MyInternalWndProc(msg, wParam, lParam); // forward to parent
+		if (auto p = try_parent()) p->_MyInternalWndProc(msg, wParam, lParam); // forward to parent
 		break;
 
 	case WM_ACTIVATE:
@@ -864,12 +919,13 @@ LRESULT Window::dispatchEvent(EventData& data, bool isTrusted, bool shouldBubble
 	shouldBubble = shouldBubble && data.bubble;
 	dispatchEventForWindow(data);
 	if (!data.propagationStopped()) {
-		if (shouldBubble && has_managed_parent()) try {
-			auto& p = parent();
+		if (shouldBubble) {
+			Window* parentWindow = try_parent();
 			// bubbles only when the thread is the same, so the message handlers always run in the expected context
-			if (p.owner() == owner()) return p.dispatchEvent(data);
+			if (parentWindow && parentWindow->owner() == owner()) {
+				return parentWindow->dispatchEvent(data);
+			}
 		}
-		catch (...) {}
 	}
 	if (!data.defaultPrevented() && !data.is_notification()) {
 		UINT original = static_cast<UINT>(data.message);
@@ -879,42 +935,33 @@ LRESULT Window::dispatchEvent(EventData& data, bool isTrusted, bool shouldBubble
 }
 
 void Window::dispatchEventForWindow(EventData& data) {
-	if (!__message_router.contains(data.message)) return;
-	try {
-		auto& handlers = __message_router.at(data.message);
-		for (auto& handler : handlers) {
-			try {
-				if (handler) handler(data);
-				else if (get_global_option(Option_DebugMode)) {
-					string what = "[w32oop::ui::Window] [WARN]  Invalid event handler function in event handler,"
-						" message=" + to_string(data.message) + ", this=" + 
-						to_string((ULONGLONG)(void*)this);
-					OutputDebugStringA(what.c_str());
-					DebugBreak();
-				}
-				if (data.immediatePropagationStopped()) break;
+	auto it = __message_router.find(data.message);
+	if (it == __message_router.end()) return;
+	decltype(it->second) handlers = it->second;
+	for (auto& handler : handlers) {
+		try {
+			if (handler) handler(data);
+			else if (get_global_option(Option_DebugMode)) {
+				string what = "[w32oop::ui::Window] [WARN]  Invalid event handler function in event handler,"
+					" message=" + to_string(data.message) + ", this=" + 
+					to_string((ULONGLONG)(void*)this);
+				OutputDebugStringA(what.c_str());
+				if (NtCurrentTeb()->ProcessEnvironmentBlock->BeingDebugged) DebugBreak();
 			}
-			catch (std::exception& e) {
-				if (get_global_option(Option_DebugMode)) {
-					string what = "[w32oop::ui::Window] [ERROR] Unexpected exception in event handler: ";
-					what += e.what();
-					OutputDebugStringA(what.c_str());
-					DebugBreak();
-				}
-				throw;
-			}
+			if (data.immediatePropagationStopped()) break;
 		}
-		if (data.message > 0xFFFFFFFF) {
-			data.preventDefault(); // 这不是 Microsoft Windows 的消息，不应该给默认处理器处理
+		catch (std::exception& e) {
+			if (get_global_option(Option_DebugMode)) {
+				string what = "[w32oop::ui::Window] [ERROR] Unexpected exception in event handler: ";
+				what += e.what();
+				OutputDebugStringA(what.c_str());
+				if (NtCurrentTeb()->ProcessEnvironmentBlock->BeingDebugged) DebugBreak();
+			}
+			throw;
 		}
 	}
-	catch (out_of_range&) {
-		// 消息路由被外部修改了。这种情况应该不会出现
-		return;
-	}
-	catch (...) {
-		// 其他异常
-		throw;
+	if (data.message > 0xFFFFFFFF) {
+		data.preventDefault(); // 这不是 Microsoft Windows 的消息，不应该给默认处理器处理
 	}
 }
 
@@ -1140,9 +1187,7 @@ LRESULT Window::destroy_handler_last_internal(WPARAM wParam, LPARAM lParam) {
 	// 清理 managed
 	{
 		SRWLockGuard gg(&managed_lock, SRWLockGuard::Exclusive);
-		if (managed.contains(hwnd)) {
-			managed.erase(hwnd);
-		}
+		managed.erase(hwnd);
 	}
 	// 检查
 	if (get_global_option(Option_QuitWhenWindowAllClosed)) {
@@ -1165,27 +1210,14 @@ void Window::addEventListener(msg_t msg, function<void(EventData&)> handler) {
 	if (GetCurrentThreadId() != owner()) {
 		throw window_dangerous_thread_operation_exception("Not allowed to change event handlers outside the owner thread!");
 	}
-
-	try {
-		if (!__message_router.contains(msg)) {
-			// 如果消息不存在，创建一个新的消息处理函数列表
-			msg_t msg2 = msg;
-			__message_router.insert(std::make_pair<msg_t, vector<function<void(EventData&)>>>(
-				std::move(msg2), std::vector<function<void(EventData&)>>()));
-		}
-		__message_router.at(msg).push_back((handler));
-	}
-	catch (...) {
-		throw;
-	}
+	auto it = __message_router.try_emplace(msg).first;
+	it->second.emplace_back(std::move(handler));
 }
 
 void Window::removeEventListener(msg_t msg) {
 	if (GetCurrentThreadId() != owner()) {
 		throw window_dangerous_thread_operation_exception("Not allowed to change event handlers outside the owner thread!");
 	}
-	if (!__message_router.contains(msg)) return;
-	// 清除指定的消息处理函数列表
 	__message_router.erase(msg);
 }
 
@@ -1193,8 +1225,9 @@ void Window::removeEventListener(msg_t msg, function<void(EventData&)> handler) 
 	if (GetCurrentThreadId() != owner()) {
 		throw window_dangerous_thread_operation_exception("Not allowed to change event handlers outside the owner thread!");
 	}
-	if (!__message_router.contains(msg)) return;
-	auto& handlers = __message_router.at(msg);
+	auto mapIt = __message_router.find(msg);
+	if (mapIt == __message_router.end()) return;
+	auto& handlers = mapIt->second;
 	// 查找匹配的 handler
 	auto it = std::find_if(handlers.begin(), handlers.end(),
 		[&handler](const std::function<void(EventData&)>& func) {
@@ -1204,7 +1237,7 @@ void Window::removeEventListener(msg_t msg, function<void(EventData&)> handler) 
 		});
 	if (it == handlers.end()) return; // 没找到
 	if (handlers.size() == 1) {
-		removeEventListener(msg); // 如果只有一个处理器，直接清空消息处理函数列表
+		__message_router.erase(mapIt);
 		return;
 	}
 	// 如果有多个处理器，移除指定的处理器

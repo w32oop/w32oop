@@ -346,29 +346,12 @@ public:
 		SetParent(child.hwnd, hwnd);
 	}
 
-	virtual bool has_parent() const final {
-		return GetParent(hwnd);
-	}
-	virtual bool has_managed_parent() const final {
-		HWND p = GetParent(hwnd);
-		return p && is_framework_window(p);
-	}
-	virtual Window& parent() final {
-		validate_hwnd();
-		HWND parent = GetParent(hwnd);
-		if (!parent) throw window_has_no_parent_exception();
-		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
-		if (managed.contains(parent)) return *(managed.at(parent));
-		throw window_parent_not_managed_exception();
-	}
-	virtual const Window& parent() const final {
-		validate_hwnd();
-		HWND parent = GetParent(hwnd);
-		if (!parent) throw window_has_no_parent_exception();
-		util::SRWLockGuard gg(&managed_lock, util::SRWLockGuard::Shared);
-		if (managed.contains(parent)) return *(managed.at(parent));
-		throw window_parent_not_managed_exception();
-	}
+	virtual bool has_parent() const final;
+	virtual bool has_managed_parent() const final;
+	virtual Window& parent() final;
+	virtual const Window& parent() const final;
+	virtual Window* try_parent() final;
+	virtual const Window* try_parent() const final;
 
 	inline bool is_compositioning() const noexcept {
 		return _is_compositioning;
