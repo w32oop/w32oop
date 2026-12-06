@@ -98,6 +98,7 @@ using w32oop::system::RegistryValue;
 
 #ifndef W32USE_NO_UTILITY
 // Use Utility
+#include "./Utility/CaesarString.hpp"
 #include "./Utility/RAII.hpp"
 #include "./Utility/Memory.hpp"
 #include "./Utility/Property.hpp"
