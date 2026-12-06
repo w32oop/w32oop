@@ -1,4 +1,5 @@
 ﻿#include "LayoutManager.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -84,6 +85,32 @@ void LayoutManager::resize(int x, int y, int w, int h) {
 	doLayout();
 }
 
+void LayoutManager::set_content_extent(SIZE size, POINT origin) noexcept {
+	content_size_.cx = (std::max)(0L, size.cx);
+	content_size_.cy = (std::max)(0L, size.cy);
+	content_origin_ = origin;
+}
+
+void LayoutManager::set_scroll_position(int x, int y) {
+	if (nested_) return;
+
+	const RECT viewport = client_rect();
+	const int viewportW = (std::max)(0L, viewport.right - viewport.left);
+	const int viewportH = (std::max)(0L, viewport.bottom - viewport.top);
+	const int maxX = (std::max)(0L, content_size_.cx - viewportW);
+	const int maxY = (std::max)(0L, content_size_.cy - viewportH);
+	scroll_position_.x = (std::clamp)(x, 0, maxX);
+	scroll_position_.y = (std::clamp)(y, 0, maxY);
+}
+
+void LayoutManager::resize_child(const LayoutRef& target, int x, int y, int w, int h) const {
+	if (!nested_ && !measuring_) {
+		x -= content_origin_.x + scroll_position_.x;
+		y -= content_origin_.y + scroll_position_.y;
+	}
+	target.resize(x, y, w, h);
+}
+
 void LayoutManager::doLayout() {
 	if (!nested_) {
 		if (!owner) return;
@@ -124,7 +151,7 @@ SIZE LayoutManager::measure(int availableW, int availableH) {
 	laying_out_ = saved_laying;
 	measuring_ = saved_measuring;
 
-	SIZE result = last_content_;
+	SIZE result = content_size_;
 	if (result.cx <= 0) result.cx = (LONG)availableW;
 	if (result.cy <= 0) result.cy = (LONG)availableH;
 	return result;
@@ -272,7 +299,10 @@ void ConstraintLayout::collect_intrinsics() {
 }
 
 void ConstraintLayout::layout_children() {
-	if (order.empty()) return;
+	if (order.empty()) {
+		set_content_extent(SIZE{});
+		return;
+	}
 
 	{
 		std::vector<LayoutRef> missing;
@@ -431,10 +461,23 @@ void ConstraintLayout::layout_children() {
 		maxR = (std::max)(maxR, l + r.w);
 		maxB = (std::max)(maxB, t + r.h);
 	}
-	last_content_ = SIZE{
-		(LONG)std::lround((std::max)(0.0f, maxR - minL)),
-		(LONG)std::lround((std::max)(0.0f, maxB - minT))
-	};
+	if (!nested_ && !measuring_) {
+		const float originX = (std::min)(0.0f, minL);
+		const float originY = (std::min)(0.0f, minT);
+		set_content_extent(
+			SIZE{
+				(LONG)std::lround((std::max)(0.0f, maxR - originX)),
+				(LONG)std::lround((std::max)(0.0f, maxB - originY))
+			},
+			POINT{ (LONG)std::lround(originX), (LONG)std::lround(originY) }
+		);
+	}
+	else {
+		set_content_extent(SIZE{
+			(LONG)std::lround((std::max)(0.0f, maxR - minL)),
+			(LONG)std::lround((std::max)(0.0f, maxB - minT))
+		});
+	}
 
 	if (layout_debug_mode()) {
 		for (const LayoutRef& node : order) {
@@ -491,7 +534,7 @@ void ConstraintLayout::layout_children() {
 		p.lastW = width;
 		p.lastH = height;
 		try {
-			node.resize(left, top, width, height);
+			resize_child(node, left, top, width, height);
 		}
 		catch (const exceptions::window_not_initialized_exception&) {
 			p.lastL = INT_MIN;
@@ -592,7 +635,10 @@ void LinearLayout::collect_intrinsics() {
 }
 
 void LinearLayout::layout_children() {
-	if (order.empty()) return;
+	if (order.empty()) {
+		set_content_extent(SIZE{});
+		return;
+	}
 
 	if (owner && owner->created()) {
 		for (const LayoutRef& node : order) {
@@ -612,6 +658,7 @@ void LinearLayout::layout_children() {
 	const float PH = (float)(client.bottom - client.top);
 
 	const bool vertical = orientation_ == Orientation::Vertical;
+	const bool root_can_overflow = !nested_ && !measuring_;
 	const float mainStart  = vertical ? PY : PX;
 	const float mainSpace  = vertical ? PH : PW;
 	const float crossStart = vertical ? PX : PY;
@@ -674,7 +721,7 @@ void LinearLayout::layout_children() {
 			base = measureNatural
 				? (float)(vertical ? natural.cy : natural.cx)
 				: (float)intrinsicMain;
-			if (base > availMain) base = availMain;
+			if (!root_can_overflow && base > availMain) base = availMain;
 		}
 
 		float cross = 0.0f;
@@ -702,7 +749,7 @@ void LinearLayout::layout_children() {
 				: (float)intrinsicCross;
 		}
 		if (p.gravity == Gravity::Stretch) cross = availCross;
-		if (availCross > 0.0f && cross > availCross) cross = availCross;
+		if (!root_can_overflow && availCross > 0.0f && cross > availCross) cross = availCross;
 
 		r.main = base;
 		r.cross = cross;
@@ -790,9 +837,35 @@ void LinearLayout::layout_children() {
 		maxCross = (std::max)(maxCross, rel + crossSize);
 	}
 	const float contentCross = (std::max)(0.0f, maxCross - minCross);
-	last_content_ = vertical
-		? SIZE{ (LONG)std::lround(contentCross), (LONG)std::lround(usedMain) }
-		: SIZE{ (LONG)std::lround(usedMain), (LONG)std::lround(contentCross) };
+	if (!root_can_overflow) {
+		set_content_extent(vertical
+			? SIZE{ (LONG)std::lround(contentCross), (LONG)std::lround(usedMain) }
+			: SIZE{ (LONG)std::lround(usedMain), (LONG)std::lround(contentCross) });
+	}
+	else {
+		float minL = 0.0f, minT = 0.0f, maxR = 0.0f, maxB = 0.0f;
+		for (const LayoutRef& node : order) {
+			const Resolved& r = result[node];
+			const float l = r.l - PX;
+			const float t = r.t - PY;
+			minL = (std::min)(minL, l);
+			minT = (std::min)(minT, t);
+			maxR = (std::max)(maxR, l + r.w);
+			maxB = (std::max)(maxB, t + r.h);
+		}
+		const float contentEnd = mainStart + offset + usedMain;
+		if (vertical) maxB = (std::max)(maxB, contentEnd - PY);
+		else maxR = (std::max)(maxR, contentEnd - PX);
+		const float originX = (std::min)(0.0f, minL);
+		const float originY = (std::min)(0.0f, minT);
+		set_content_extent(
+			SIZE{
+				(LONG)std::lround((std::max)(0.0f, maxR - originX)),
+				(LONG)std::lround((std::max)(0.0f, maxB - originY))
+			},
+			POINT{ (LONG)std::lround(originX), (LONG)std::lround(originY) }
+		);
+	}
 
 	if (layout_debug_mode()) {
 		if (mainSpace > 1.0f && crossSpace > 1.0f
@@ -837,7 +910,7 @@ void LinearLayout::layout_children() {
 		p.lastW = width;
 		p.lastH = height;
 		try {
-			node.resize(left, top, width, height);
+			resize_child(node, left, top, width, height);
 		}
 		catch (const exceptions::window_not_initialized_exception&) {
 			p.lastL = INT_MIN;

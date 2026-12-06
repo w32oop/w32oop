@@ -15,6 +15,8 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 
 namespace w32oop::ui {
+	class LayoutRef;
+
 	class LayoutManager : public w32LayoutManagerObject {
 	protected:
 		Window* owner = nullptr;
@@ -22,7 +24,9 @@ namespace w32oop::ui {
 		bool nested_ = false;    // true once placed by a parent layout
 		bool laying_out_ = false;
 		bool measuring_ = false; // true while measuring natural content size
-		SIZE last_content_{};    // natural content size measured by the last pass
+		SIZE content_size_{};    // content extent measured by the last pass
+		POINT content_origin_{};
+		POINT scroll_position_{};
 	public:
 		LayoutManager() = default;
 		LayoutManager(Window* ownerWindow): owner(ownerWindow) {}
@@ -43,6 +47,10 @@ namespace w32oop::ui {
 		// Current area occupied by this layout (all zero until placed by a parent).
 		[[nodiscard]] RECT bounds() const noexcept { return bounds_; }
 		[[nodiscard]] bool is_nested() const noexcept { return nested_; }
+		[[nodiscard]] SIZE content_size() const noexcept { return content_size_; }
+		[[nodiscard]] POINT scroll_position() const noexcept { return scroll_position_; }
+		// Root layouts clamp this to their current content range; call doLayout() to apply it.
+		void set_scroll_position(int x, int y);
 
 		// Measure the natural content size for the given available space.
 		// Used by parent layouts when this layout is WRAP_CONTENT.
@@ -58,6 +66,9 @@ namespace w32oop::ui {
 		static constexpr int WRAP_CONTENT = -1;
 
 	protected:
+		void set_content_extent(SIZE size, POINT origin = {}) noexcept;
+		void resize_child(const LayoutRef& target, int x, int y, int w, int h) const;
+
 		// Subclasses implement the actual layout algorithm here.
 		virtual void layout_children() = 0;
 	};

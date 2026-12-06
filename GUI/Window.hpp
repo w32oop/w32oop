@@ -279,6 +279,10 @@ public:
 protected:
 	LayoutManager* _MyLayoutManager = nullptr;
 	HACCEL _accelerator_table = nullptr;
+	bool layout_reflowing_ = false;
+	bool auto_hscroll_added_ = false;
+	bool auto_vscroll_added_ = false;
+	int wheel_delta_remainder_ = 0;
 
 protected:
 	virtual void set_accelerator(HACCEL accelerator) final;
@@ -564,6 +568,9 @@ private:
 	void _MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam);
 	LRESULT dispatchMessageToWindowAndGetResult(msg_t msg, WPARAM wParam, LPARAM lParam, bool isNotification = false);
 	void _RunScheduledInvokeLaterTask(UINT msg, WPARAM wParam, LPARAM lParam);
+	void reflow_layout();
+	bool update_scrollbar_styles(bool horizontal, bool vertical);
+	bool handle_scroll_message(const EventData& data);
 
 	virtual LRESULT destroy_handler_internal(WPARAM wParam, LPARAM lParam) final;
 	virtual LRESULT destroy_handler_last_internal(WPARAM wParam, LPARAM lParam) final;

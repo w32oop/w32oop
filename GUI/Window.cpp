@@ -4,6 +4,9 @@
 #include "../Utility/Memory.hpp"
 #include "../Utility/StringUtil/converts.hpp"
 #include "../System/Hooks.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include <system_error>
 using namespace std;
 using namespace w32oop;
 using namespace w32oop::util;
@@ -325,6 +328,10 @@ w32oop_ui_window_move_value(_disable_framework_dpi_virtualization_for_this_windo
 w32oop_ui_window_move_value(_dpi_scale_factor, other); \
 w32oop_ui_window_move_value(_MyLayoutManager, other); \
 w32oop_ui_window_move_value(_accelerator_table, other); \
+w32oop_ui_window_move_value(layout_reflowing_, other); \
+w32oop_ui_window_move_value(auto_hscroll_added_, other); \
+w32oop_ui_window_move_value(auto_vscroll_added_, other); \
+w32oop_ui_window_move_value(wheel_delta_remainder_, other); \
 w32oop_ui_window_move_value(user, other); \
 w32oop_ui_window_move_value(lastFocusedChild_, other); \
 
@@ -414,7 +421,7 @@ void Window::create() {
 		m_onCreated();
 		_created = true;
 		onCreated();
-		if (_MyLayoutManager) try { _MyLayoutManager->doLayout(); } catch (...) {}
+		if (_MyLayoutManager) reflow_layout();
 	}
 	catch (std::exception& exc) {
 		DestroyWindow(hwnd);
@@ -737,6 +744,207 @@ void Window::setLayoutManager(LayoutManager* lpLayoutManager) {
 	if (_MyLayoutManager && _MyLayoutManager != lpLayoutManager) _MyLayoutManager->detach();
 	_MyLayoutManager = lpLayoutManager;
 	if (_MyLayoutManager) _MyLayoutManager->attach(this);
+	if (created()) reflow_layout();
+}
+
+bool Window::update_scrollbar_styles(bool horizontal, bool vertical) {
+	LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+	LONG_PTR newStyle = style;
+	bool addHorizontal = auto_hscroll_added_;
+	bool addVertical = auto_vscroll_added_;
+
+	if (horizontal && !(style & WS_HSCROLL)) {
+		newStyle |= WS_HSCROLL;
+		addHorizontal = true;
+	}
+	else if (!horizontal && addHorizontal) {
+		newStyle &= ~static_cast<LONG_PTR>(WS_HSCROLL);
+		addHorizontal = false;
+	}
+
+	if (vertical && !(style & WS_VSCROLL)) {
+		newStyle |= WS_VSCROLL;
+		addVertical = true;
+	}
+	else if (!vertical && addVertical) {
+		newStyle &= ~static_cast<LONG_PTR>(WS_VSCROLL);
+		addVertical = false;
+	}
+
+	if (newStyle == style) {
+		auto_hscroll_added_ = addHorizontal;
+		auto_vscroll_added_ = addVertical;
+		return false;
+	}
+
+	SetLastError(ERROR_SUCCESS);
+	if (SetWindowLongPtrW(hwnd, GWL_STYLE, newStyle) == 0 && GetLastError() != ERROR_SUCCESS) {
+		throw system_error((int)GetLastError(), system_category(), "Unable to update window scroll bar styles");
+	}
+	if (!SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+		SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)) {
+		throw system_error((int)GetLastError(), system_category(), "Unable to refresh window scroll bar styles");
+	}
+
+	auto_hscroll_added_ = addHorizontal;
+	auto_vscroll_added_ = addVertical;
+	return true;
+}
+
+void Window::reflow_layout() {
+	if (!created() || !hwnd || layout_reflowing_) return;
+
+	layout_reflowing_ = true;
+	try {
+		for (int pass = 0; pass < 6; ++pass) {
+			if (_MyLayoutManager) _MyLayoutManager->doLayout();
+
+			RECT viewport = client_rect();
+			const SIZE content = _MyLayoutManager && !_MyLayoutManager->is_nested()
+				? _MyLayoutManager->content_size()
+				: SIZE{};
+			const bool needHorizontal = content.cx > viewport.right - viewport.left;
+			const bool needVertical = content.cy > viewport.bottom - viewport.top;
+			if (!update_scrollbar_styles(needHorizontal, needVertical)) break;
+		}
+
+		if (_MyLayoutManager && !_MyLayoutManager->is_nested()) {
+			_MyLayoutManager->doLayout();
+
+			RECT viewport = client_rect();
+			const SIZE content = _MyLayoutManager->content_size();
+			POINT previous = _MyLayoutManager->scroll_position();
+			_MyLayoutManager->set_scroll_position(previous.x, previous.y);
+			POINT current = _MyLayoutManager->scroll_position();
+			if (previous.x != current.x || previous.y != current.y) {
+				_MyLayoutManager->doLayout();
+			}
+
+			auto updateScrollInfo = [this](int bar, int contentSize, int viewportSize, int position) {
+				SCROLLINFO info{};
+				info.cbSize = sizeof(info);
+				info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+				info.nMin = 0;
+				info.nMax = (std::max)(0, scaled(contentSize) - 1);
+				info.nPage = static_cast<UINT>((std::max)(1, scaled(viewportSize)));
+				info.nPos = scaled(position);
+				SetScrollInfo(hwnd, bar, &info, TRUE);
+			};
+
+			if (content.cx > viewport.right - viewport.left || auto_hscroll_added_) {
+				updateScrollInfo(SB_HORZ, content.cx, viewport.right - viewport.left, current.x);
+			}
+			if (content.cy > viewport.bottom - viewport.top || auto_vscroll_added_) {
+				updateScrollInfo(SB_VERT, content.cy, viewport.bottom - viewport.top, current.y);
+			}
+		}
+		else {
+			update_scrollbar_styles(false, false);
+		}
+	}
+	catch (...) {
+		layout_reflowing_ = false;
+		throw;
+	}
+	layout_reflowing_ = false;
+}
+
+bool Window::handle_scroll_message(const EventData& data) {
+	if (!_MyLayoutManager || _MyLayoutManager->is_nested()) return false;
+
+	const SIZE content = _MyLayoutManager->content_size();
+	const POINT current = _MyLayoutManager->scroll_position();
+	const RECT viewport = client_rect();
+	const int viewportW = (std::max)(0L, viewport.right - viewport.left);
+	const int viewportH = (std::max)(0L, viewport.bottom - viewport.top);
+
+	if (data.message == WM_MOUSEWHEEL) {
+		const bool horizontal = (GET_KEYSTATE_WPARAM(data.wParam) & MK_SHIFT) != 0;
+		const int range = horizontal ? content.cx - viewportW : content.cy - viewportH;
+		if (range <= 0) return false;
+
+		wheel_delta_remainder_ += GET_WHEEL_DELTA_WPARAM(data.wParam);
+		const int notches = wheel_delta_remainder_ / WHEEL_DELTA;
+		wheel_delta_remainder_ %= WHEEL_DELTA;
+		if (notches == 0) return true;
+
+		UINT lines = 3;
+		if (!SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0)) {
+			throw system_error((int)GetLastError(), system_category(), "Unable to read mouse wheel scroll settings");
+		}
+		const int page = horizontal ? viewportW : viewportH;
+		const long long step = lines == WHEEL_PAGESCROLL
+			? scaled(page)
+			: static_cast<long long>(scaled(20)) * lines;
+		const long long direction = GET_WHEEL_DELTA_WPARAM(data.wParam) > 0 ? -1 : 1;
+		const long long currentPosition = scaled(horizontal ? current.x : current.y);
+		const long long maxPosition = (std::max)(0, scaled(horizontal ? content.cx : content.cy) - scaled(page));
+		const long long nextPosition = (std::clamp)(
+			currentPosition + direction * step * (std::abs(notches)),
+			0LL,
+			maxPosition
+		);
+
+		if (horizontal) _MyLayoutManager->set_scroll_position(unscaled(static_cast<int>(nextPosition)), current.y);
+		else _MyLayoutManager->set_scroll_position(current.x, unscaled(static_cast<int>(nextPosition)));
+		if (_MyLayoutManager->scroll_position().x != current.x
+			|| _MyLayoutManager->scroll_position().y != current.y) {
+			reflow_layout();
+		}
+		return true;
+	}
+
+	if ((data.message != WM_HSCROLL && data.message != WM_VSCROLL) || data.lParam != 0) return false;
+	const bool horizontal = data.message == WM_HSCROLL;
+	const int range = horizontal ? content.cx - viewportW : content.cy - viewportH;
+	if (range <= 0) return false;
+
+	SCROLLINFO info{};
+	info.cbSize = sizeof(info);
+	info.fMask = SIF_ALL;
+	if (!GetScrollInfo(hwnd, horizontal ? SB_HORZ : SB_VERT, &info)) {
+		throw system_error((int)GetLastError(), system_category(), "Unable to read window scroll position");
+	}
+
+	int position = info.nPos;
+	switch (LOWORD(data.wParam)) {
+	case SB_LINEUP:
+		position -= scaled(20);
+		break;
+	case SB_LINEDOWN:
+		position += scaled(20);
+		break;
+	case SB_PAGEUP:
+		position -= static_cast<int>(info.nPage);
+		break;
+	case SB_PAGEDOWN:
+		position += static_cast<int>(info.nPage);
+		break;
+	case SB_THUMBTRACK:
+	case SB_THUMBPOSITION:
+		position = info.nTrackPos;
+		break;
+	case SB_TOP:
+		position = 0;
+		break;
+	case SB_BOTTOM:
+		position = (std::max)(0, info.nMax - static_cast<int>(info.nPage) + 1);
+		break;
+	case SB_ENDSCROLL:
+		return true;
+	default:
+		return true;
+	}
+
+	const int maxPosition = (std::max)(0, info.nMax - static_cast<int>(info.nPage) + 1);
+	position = (std::clamp)(position, 0, maxPosition);
+	if (horizontal) _MyLayoutManager->set_scroll_position(unscaled(position), current.y);
+	else _MyLayoutManager->set_scroll_position(current.x, unscaled(position));
+	if (_MyLayoutManager->scroll_position().x != current.x
+		|| _MyLayoutManager->scroll_position().y != current.y) {
+		reflow_layout();
+	}
+	return true;
 }
 
 LRESULT Window::send(UINT msg, WPARAM wParam, LPARAM lParam) const {
@@ -867,7 +1075,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		break;
 
 	case WM_SIZE:
-		if (created() && _MyLayoutManager) _MyLayoutManager->doLayout();
+		if (created() && !layout_reflowing_) reflow_layout();
 		break;
 		
 	case 0x02E2:
@@ -977,6 +1185,8 @@ LRESULT Window::dispatchEvent(EventData& data, bool isTrusted, bool shouldBubble
 }
 
 void Window::dispatchEventForWindow(EventData& data) {
+	if (data.isTrusted && data.hwnd == hwnd && handle_scroll_message(data)) data.returnValue(0);
+
 	auto it = __message_router.find(data.message);
 	if (it == __message_router.end()) return;
 	decltype(it->second) handlers = it->second;
@@ -1201,7 +1411,7 @@ void Window::m_onCreated() {
 				SWP_NOZORDER | SWP_NOACTIVATE);
 		}
 		update_font();
-		if (_MyLayoutManager) _MyLayoutManager->doLayout();
+		if (_MyLayoutManager) reflow_layout();
 		ev.returnValue(0);
 	});
 }

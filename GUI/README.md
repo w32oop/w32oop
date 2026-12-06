@@ -108,6 +108,14 @@ int main() {
 
 [Full Demo Here](../.examples/GUI/02.creating-controls/demo.cpp)
 
+## Layout overflow scrolling
+
+When a `Window` has a root layout, content that exceeds its client area is
+scrollable automatically. The corresponding native scroll bar appears only on
+the overflowing axis. The mouse wheel scrolls vertically; hold Shift to scroll
+horizontally. Nested layouts share the root viewport and do not create their
+own independent scroll areas.
+
 ## More examples
 
 [Examples](../.examples/GUI/)

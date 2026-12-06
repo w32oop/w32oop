@@ -21,6 +21,7 @@ private:
 
 	Static text1;
 	Button button2, button3, button4;
+	Static scroll_items[12];
 
 	void onCreated() override {
 		layout1.orientation(LinearLayout::Orientation::Vertical);
@@ -48,6 +49,11 @@ private:
 		layout.define(button4)
 			.constraintTop_toBottomOf(button2).constraintEnd_toEndOf(nullptr)
 			.width(100).height(30).marginTop(10);
+
+		for (size_t i = 0; i < std::size(scroll_items); ++i) {
+			scroll_items[i].create(this, L"Scrollable item " + std::to_wstring(i + 1), 300, 30);
+			layout1.define(scroll_items[i]).width(300).height(30).margin(4);
+		}
 
 		// The layout is automatic after onCreated, so there is no need to call it again
 	}
