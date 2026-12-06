@@ -10,6 +10,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #endif
 
 #include "./def.hpp"
+#include "../Utility/StringUtil/converts.hpp"
 
 
 namespace w32oop::exceptions {
@@ -199,6 +200,10 @@ namespace w32oop::ui {
 		return internal::parse_rgb_color::parse_impl(str);
 	}
 
+	constexpr COLORREF ParseRgbColorRt(std::wstring_view str) {
+		return ParseRgbColorRt(util::str::converts::wstr_str(std::wstring(str)));
+	}
+
 	constexpr COLORREF RgbColor(std::uint32_t rgb) {
 		if (rgb > 0xFFFFFFu)
 			throw exceptions::invalid_rgb_value_exception{ "integer color must be equal or lower than 0xFFFFFF" };
@@ -206,6 +211,10 @@ namespace w32oop::ui {
 		const auto g = static_cast<std::uint8_t>((rgb >> 8) & 0xFFu);
 		const auto b = static_cast<std::uint8_t>(rgb & 0xFFu);
 		return internal::parse_rgb_color::make_colorref(r, g, b);
+	}
+
+	constexpr inline DWORD ColorRefToRgb(COLORREF ref) {
+		return (DWORD)RGB(GetBValue(ref), GetGValue(ref), GetRValue(ref));
 	}
 }
 

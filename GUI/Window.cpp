@@ -380,7 +380,8 @@ void Window::create() {
 	if (get_global_option(Option_DebugMode)) {
 		OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Creating window `")
 			+ class_name_ + L"` with style `"
-			+ std::to_wstring(int(setup_info->style)) + L"` and title `"
+			+ std::to_wstring(int(setup_info->style)) + L"` exstyle `"
+			+ std::to_wstring(int(setup_info->styleEx)) + L"` and title `"
 			+ setup_info->title + L"`\n").c_str());
 	}
 	hwnd = new_window();

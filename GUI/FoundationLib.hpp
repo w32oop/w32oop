@@ -196,6 +196,8 @@ protected:
 	COLORREF frontColor = RGB(0, 0, 0);
 	COLORREF bgColor = RGB(0xf0, 0xf0, 0xf0);
 	void onSize(EventData& ev);
+	void onGetFont(EventData& ev);
+	void onSetFont(EventData& ev);
 	void onSetText(EventData& ev);
 	void onCtlColor(EventData& ev);
 	virtual void setup_event_handlers() override;
@@ -208,11 +210,12 @@ public:
 
 class Edit : public BaseSystemWindow {
 public:
-	static const LONG STYLE = WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL;
-	Edit(HWND parent, const std::wstring& text, int width, int height, int x = 0, int y = 0, LONG style = STYLE)
-		: BaseSystemWindow(parent, text, width, height, x, y, style) {
+	static const LONG STYLE = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL;
+	static const LONG EXSTYLE = WS_EX_CLIENTEDGE;
+	Edit(HWND parent, const std::wstring& text, int width, int height, int x = 0, int y = 0, LONG style = STYLE, LONG exStyle = EXSTYLE)
+		: BaseSystemWindow(parent, text, width, height, x, y, style, exStyle) {
 	}
-	Edit() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE) {}
+	Edit() : BaseSystemWindow(0, L"", 0, 0, 1, 1, STYLE, EXSTYLE) {}
 	Edit(Edit&& other) noexcept : w32oop_ui_window_move_ctor_super(BaseSystemWindow, other),
 		w32oop_ui_window_move_ctor_object(onChangeHandler, other)
 	{
@@ -854,7 +857,7 @@ public:
 		return set_text(SB_SIMPLEID, t);
 	}
 	void set_text(int index, const std::wstring& t);
-	void set_parts(int count, int* widths) {
+	void set_parts(int count, const int* widths) {
 		if (count <= 0 || widths == nullptr) return;
 		logical_parts.assign(widths, widths + count);
 		apply_parts();

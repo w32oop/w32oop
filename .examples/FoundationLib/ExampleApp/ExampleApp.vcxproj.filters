@@ -259,6 +259,12 @@
     <ClInclude Include="OptionsView.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="CaesarStringExample.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="RgbColorExample.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="ExampleApp.rc">

@@ -76,7 +76,7 @@ protected:
 			.constraintTop_toBottomOf(rerun)
 			.width(ConstraintLayout::MATCH_CONSTRAINT).height(30).marginTop(10);
 
-		coreLayout.define(layout).width(450).gravityCenter();
+		coreLayout.define(layout).width(450).margin(10).gravityCenter();
 #undef DefineOption
 	}
 };

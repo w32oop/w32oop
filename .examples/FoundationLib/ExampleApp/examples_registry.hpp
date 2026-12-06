@@ -13,13 +13,16 @@
 #include "TrackBarExample.hpp"
 #include "StatusBarExample.hpp"
 #include "TaskDialogExample.hpp"
+#include "RgbColorExample.hpp"
+#include "CaesarStringExample.hpp"
 #include "AboutView.hpp"
 #include "OptionsView.hpp"
 #pragma endregion
 
 
 using MyExample = std::pair<std::wstring, std::function<std::shared_ptr<Window>(HWND)>>;
-static const std::vector<MyExample> Examples{
+static const std::vector<MyExample> Examples {
+	MyExample(L"--- [Controls] ---", [](HWND) { return nullptr; }),
 	MyExample(L"Static", [](HWND parent) { return std::make_shared<StaticExample>(parent); }),
 	MyExample(L"StaticEx", [](HWND parent) { return std::make_shared<StaticExExample>(parent); }),
 	MyExample(L"Button", [](HWND parent) { return std::make_shared<ButtonExample>(parent); }),
@@ -30,7 +33,7 @@ static const std::vector<MyExample> Examples{
 	MyExample(L"SimpleListView", [](HWND parent) { return std::make_shared<SimpleListViewExample>(parent); }),
 	MyExample(L"TrackBar", [](HWND parent) { return std::make_shared<TrackBarExample>(parent); }),
 	MyExample(L"StatusBar", [](HWND parent) { return std::make_shared<StatusBarExample>(parent); }),
-	MyExample(L"---", [](HWND) { return nullptr; }),
+	MyExample(L"--- [Dialogs] ---", [](HWND) { return nullptr; }),
 	MyExample(L"InputDialog", [](HWND parent) {
 		InputDialog dlg(parent, L"Dialog Title", 500, 200);
 		dlg.create();
@@ -42,7 +45,10 @@ static const std::vector<MyExample> Examples{
 		return nullptr;
 	}),
 	MyExample(L"TaskDialog", [](HWND parent) { return std::make_shared<TaskDialogExample>(parent); }),
-	MyExample(L"---", [](HWND) { return nullptr; }),
+	MyExample(L"--- [Utilities] ---", [](HWND) { return nullptr; }),
+	MyExample(L"RgbColor", [](HWND parent) { return std::make_shared<RgbColorExample>(parent); }),
+	MyExample(L"CaesarString", [](HWND parent) { return std::make_shared<CaesarStringExample>(parent); }),
+	MyExample(L"--- [Tests] ---", [](HWND) { return nullptr; }),
 	MyExample(L"Benchmark", [](HWND hwnd) {
 		if (!dialog::confirm(hwnd, L"Are you sure? This will create a lot of windows!!!", L"Warning")) return nullptr;
 		std::vector<std::shared_ptr<Window>> ws;
@@ -65,7 +71,7 @@ static const std::vector<MyExample> Examples{
 		dialog::alert(hwnd, std::format(L"Created {} windows", s).c_str(), L"Success");
 		return nullptr;
 	}),
-	MyExample(L"---", [](HWND) { return nullptr; }),
+	MyExample(L"--- [Advanced] ---", [](HWND) { return nullptr; }),
 	MyExample(L"About", [](HWND parent) { return std::make_shared<AboutView>(parent); }),
 	MyExample(L"Options", [](HWND parent) { return std::make_shared<OptionsView>(parent); }),
 	MyExample(L"Quit", [](HWND hwnd) {

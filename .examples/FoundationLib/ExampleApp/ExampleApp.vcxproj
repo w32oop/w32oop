@@ -236,11 +236,13 @@
     <ClInclude Include="..\..\..\w32use.hpp" />
     <ClInclude Include="AboutView.hpp" />
     <ClInclude Include="ButtonExample.hpp" />
+    <ClInclude Include="CaesarStringExample.hpp" />
     <ClInclude Include="EditExample.hpp" />
     <ClInclude Include="examples_registry.hpp" />
     <ClInclude Include="ListViewExample.hpp" />
     <ClInclude Include="OptionsView.hpp" />
     <ClInclude Include="resource.h" />
+    <ClInclude Include="RgbColorExample.hpp" />
     <ClInclude Include="SimpleListViewExample.hpp" />
     <ClInclude Include="StaticExample.hpp" />
     <ClInclude Include="StaticExExample.hpp" />

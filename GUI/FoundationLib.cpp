@@ -47,7 +47,18 @@ void w32oop::ui::foundation::StaticEx::onSize(EventData&) {
 	_MyStatic.resize(0, 0, rc.right - rc.left, rc.bottom - rc.top);
 }
 
+void w32oop::ui::foundation::StaticEx::onGetFont(EventData& ev) {
+	if (!_MyStatic.is_alive()) return;
+	ev.returnValue(_MyStatic.send((UINT)ev.message, ev.wParam, ev.lParam));
+}
+
+void w32oop::ui::foundation::StaticEx::onSetFont(EventData& ev) {
+	if (!_MyStatic.is_alive()) return;
+	ev.returnValue(_MyStatic.send((UINT)ev.message, ev.wParam, ev.lParam));
+}
+
 void w32oop::ui::foundation::StaticEx::onSetText(EventData& ev) {
+	if (!_MyStatic.is_alive()) return;
 	// only forward message, no prevent
 	_MyStatic.send((UINT)ev.message, ev.wParam, ev.lParam);
 }
@@ -63,8 +74,9 @@ void w32oop::ui::foundation::StaticEx::setup_event_handlers() {
 	RECT rc{}; GetClientRect(hwnd, &rc);
 	_MyStatic = Static(hwnd, text(), rc.right - rc.left, rc.bottom - rc.top, 0, 0, GetWindowLongW(hwnd, GWL_STYLE));
 	_MyStatic.create();
-	WINDOW_add_handler(WM_SIZING, onSize);
 	WINDOW_add_handler(WM_SIZE, onSize);
+	WINDOW_add_handler(WM_GETFONT, onGetFont);
+	WINDOW_add_handler(WM_SETFONT, onSetFont);
 	WINDOW_add_handler(WM_SETTEXT, onSetText);
 	WINDOW_add_handler(WM_CTLCOLORSTATIC, onCtlColor);
 }
@@ -767,7 +779,7 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 	staticVirtualA11yHelper = Static(hwnd, L"", 1, 1, -1, -1); staticVirtualA11yHelper.create();
 	// 编辑框前面有一个Static就能在UIA中自动获得一个Name，不需要static显示出来（但不能没有）
 	staticVirtualA11yHelper.hide();
-	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | (_usePassmode ? ES_PASSWORD : 0)); editBox.create();
+	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | WS_BORDER | (_usePassmode ? ES_PASSWORD : 0), 0); editBox.create();
 	accept = Button(hwnd, okText, 1, 1, 0, 0, 0, Button::STYLE | BS_DEFPUSHBUTTON);
 	reject = Button(hwnd, cancelText, 1, 1, 0, 0, IDCANCEL);
 	accept.create(); reject.create();
@@ -988,7 +1000,7 @@ void w32oop::ui::foundation::InputDialog::setMultiple(bool multiple) {
 	if (!isCreated) throw window_not_initialized_exception();
 	constexpr auto v = ES_MULTILINE | ES_WANTRETURN | ES_AUTOHSCROLL | ES_AUTOVSCROLL | WS_HSCROLL | WS_VSCROLL;
 	// 由于创建后无法修改样式，只能先销毁再创建
-	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | (multiple ? v : 0));
+	editBox = Edit(hwnd, L"", 1, 1, 0, 0, Edit::STYLE | WS_BORDER | (multiple ? v : 0), 0);
 	editBox.create();
 	editBox.set_font_object(promptFont);
 	post(WM_SIZE); // 更新布局
