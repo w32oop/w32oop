@@ -153,7 +153,7 @@ void w32oop::ui::foundation::ListView::delete_column(int index) {
 	validate_hwnd();
 	if (index < 0 || index >= column_count()) return;
 	send(LVM_DELETECOLUMN, (WPARAM)index, 0);
-	cellCache.clear();
+	retireCellCache();
 }
 
 void w32oop::ui::foundation::ListView::clear_columns() {
@@ -165,7 +165,7 @@ void w32oop::ui::foundation::ListView::clear_columns() {
 void w32oop::ui::foundation::ListView::set_item_count(int count, bool keepScroll) {
 	validate_hwnd();
 	if (count < 0) count = 0;
-	cellCache.clear();
+	retireCellCache();
 	send(LVM_SETITEMCOUNT, (WPARAM)count, (LPARAM)(keepScroll ? LVSICF_NOSCROLL : 0));
 }
 
@@ -174,21 +174,13 @@ int w32oop::ui::foundation::ListView::item_count() const {
 }
 
 std::wstring w32oop::ui::foundation::ListView::item_text(int item, int subItem) const {
-	if (item < 0 || item >= item_count() || subItem < 0) return {};
-	std::wstring buffer(4096, L'\0');
-	LVITEMW lvitem{};
-	lvitem.iSubItem = subItem;
-	lvitem.cchTextMax = (int)buffer.size();
-	lvitem.pszText = buffer.data();
-	LRESULT copied = send(LVM_GETITEMTEXTW, (WPARAM)item, (LPARAM)&lvitem);
-	if (copied <= 0) return {};
-	buffer.resize((size_t)copied);
-	return buffer;
+	if (item < 0 || item >= item_count() || subItem < 0 || !itemProvider) return {};
+	return itemProvider(item, subItem).text;
 }
 
 void w32oop::ui::foundation::ListView::onGetItem(ItemProvider provider) {
 	itemProvider = std::move(provider);
-	cellCache.clear();
+	retireCellCache();
 }
 
 void w32oop::ui::foundation::ListView::onFindItem(FindHandler handler) {
@@ -196,6 +188,12 @@ void w32oop::ui::foundation::ListView::onFindItem(FindHandler handler) {
 }
 
 void w32oop::ui::foundation::ListView::invalidate_item_cache() {
+	retireCellCache();
+}
+
+void w32oop::ui::foundation::ListView::retireCellCache() {
+	if (cellCache.empty()) return;
+	retiredCellCaches.emplace_back(std::move(cellCache));
 	cellCache.clear();
 }
 
@@ -460,32 +458,37 @@ void w32oop::ui::foundation::ListView::register_notification(msg_t code, CEventH
 }
 
 void w32oop::ui::foundation::ListView::handleGetDispInfo(EventData& ev) {
+	retiredCellCaches.clear();
 	if (!itemProvider || !ev.lParam) return;
 	auto lpInfo = reinterpret_cast<NMLVDISPINFOW*>(ev.lParam);
 	if (!util::memory::MemoryChecker().validate(lpInfo)) return; // need both readable and writable
 	auto& info = *lpInfo;
-	const int row = info.item.iItem;
-	const int column = info.item.iSubItem;
+	LVITEMW& lv = info.item;
+	const UINT requestedMask = lv.mask;
+	if (!(requestedMask & (LVIF_TEXT | LVIF_IMAGE))) return;
+	const int row = lv.iItem;
+	const int column = lv.iSubItem;
 	if (row < 0 || column < 0) return;
 
 	Item value = itemProvider(row, column);
 	const unsigned long long key =
 		(static_cast<unsigned long long>(static_cast<unsigned int>(row)) << 32)
 		| static_cast<unsigned int>(column);
-	std::wstring& cached = cellCache[key];
-	if (cached.empty()) cached = std::move(value.text);
+	if (requestedMask & LVIF_TEXT) {
+		auto entry = cellCache.try_emplace(key);
+		if (entry.second) entry.first->second = std::move(value.text);
+		std::wstring& cached = entry.first->second;
 
-	if (info.item.pszText && info.item.cchTextMax > 0) {
-		wcsncpy_s(info.item.pszText, static_cast<std::size_t>(info.item.cchTextMax),
-			cached.c_str(), _TRUNCATE);
+		if (lv.pszText && lv.pszText != LPSTR_TEXTCALLBACKW && lv.cchTextMax > 0) {
+			wcsncpy_s(lv.pszText, static_cast<std::size_t>(lv.cchTextMax),
+				cached.c_str(), _TRUNCATE);
+		}
+		else {
+			lv.pszText = cached.data();
+		}
 	}
-	else {
-		info.item.pszText = cached.data();
-	}
-	info.item.mask = LVIF_TEXT;
-	if (value.image >= 0) {
-		info.item.iImage = value.image;
-		info.item.mask |= LVIF_IMAGE;
+	if (requestedMask & LVIF_IMAGE) {
+		lv.iImage = value.image >= 0 ? value.image : I_IMAGENONE;
 	}
 }
 
@@ -613,8 +616,15 @@ void w32oop::ui::foundation::SimpleListView::apply_columns() {
 }
 
 void w32oop::ui::foundation::SimpleListView::sync_item_count(bool keepScroll) {
+	invalidate_item_cache();
 	if (!is_alive()) return;
-	set_item_count(row_count(), keepScroll);
+	const int count = row_count();
+	if (item_count() != count) {
+		set_item_count(count, keepScroll);
+	}
+	else if (count > 0) {
+		send(LVM_REDRAWITEMS, 0, count - 1);
+	}
 }
 
 void w32oop::ui::foundation::SimpleListView::onCreated() {
@@ -640,7 +650,9 @@ void w32oop::ui::foundation::SimpleListView::insert_row(int index, Row row) {
 void w32oop::ui::foundation::SimpleListView::set_row(int index, Row row) {
 	if (index < 0 || index >= row_count()) return;
 	model->rows[static_cast<std::size_t>(index)] = std::move(row);
-	sync_item_count(true);
+	invalidate_item_cache();
+	if (!is_alive()) return;
+	send(LVM_REDRAWITEMS, (WPARAM)index, (LPARAM)index);
 }
 
 void w32oop::ui::foundation::SimpleListView::remove_row(int index) {

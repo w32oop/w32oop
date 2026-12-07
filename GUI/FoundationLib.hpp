@@ -579,6 +579,7 @@ public:
 		w32oop_ui_window_move_ctor_object(itemProvider, other),
 		w32oop_ui_window_move_ctor_object(findHandler, other),
 		w32oop_ui_window_move_ctor_object(cellCache, other),
+		w32oop_ui_window_move_ctor_object(retiredCellCaches, other),
 		w32oop_ui_window_move_ctor_object(onActionHandler, other),
 		w32oop_ui_window_move_ctor_object(onClickHandler, other),
 		w32oop_ui_window_move_ctor_object(onDblclickHandler, other),
@@ -602,6 +603,7 @@ public:
 		w32oop_ui_window_move_object(itemProvider, other);
 		w32oop_ui_window_move_object(findHandler, other);
 		w32oop_ui_window_move_object(cellCache, other);
+		w32oop_ui_window_move_object(retiredCellCaches, other);
 		w32oop_ui_window_move_object(onActionHandler, other);
 		w32oop_ui_window_move_object(onClickHandler, other);
 		w32oop_ui_window_move_object(onDblclickHandler, other);
@@ -716,10 +718,11 @@ public:
 private:
 	ItemProvider itemProvider;
 	FindHandler findHandler;
-	// One stable string per requested cell. ListView may keep the pointer it
-	// got from LVN_GETDISPINFO until it paints, so the text must not be reused
-	// for another cell.
-	std::unordered_map<unsigned long long, std::wstring> cellCache;
+	// Retired cache generations stay alive until another LVN_GETDISPINFO arrives,
+	// preserving pointers previously returned to the control across invalidation.
+	using CellCache = std::unordered_map<unsigned long long, std::wstring>;
+	CellCache cellCache;
+	std::vector<CellCache> retiredCellCaches;
 	CEventHandler onActionHandler;
 	CEventHandler onClickHandler;
 	CEventHandler onDblclickHandler;
@@ -736,6 +739,7 @@ private:
 	ContextMenuHandler onContextMenuHandler;
 	
 	void register_notification(msg_t code, CEventHandler* handler);
+	void retireCellCache();
 	void handleGetDispInfo(EventData& ev);
 	void handleFindItem(EventData& ev);
 	void handleLvnKeydown(EventData& ev);

@@ -1201,7 +1201,7 @@ void Window::m_onCreated() {
 				SWP_NOZORDER | SWP_NOACTIVATE);
 		}
 		update_font();
-		if (_MyLayoutManager) _MyLayoutManager->doLayout();
+		post(WM_SIZE); // relayout
 		ev.returnValue(0);
 	});
 }
