@@ -71,6 +71,103 @@ namespace w32oop::ui::dialog::internal {
 	};
 	// This class is for internal use only!!
 	class TaskDialogExtRuntimeData {
+	public:
+		struct ProgressBarOptions {
+			int  min = 0;   // Caution: although they seems like int (for convinence) they can contain up to WORD
+			int  max = 100; // Caution: although they seems like int (for convinence) they can contain up to WORD
+			int  pos = 0;
+			int  state = PBST_NORMAL;
+			bool indeterminate = false;
+			UINT indeterminate_speed = 0;
+		};
+		struct ProgressBarOptionsEx : public ProgressBarOptions {
+		public:
+			ProgressBarOptionsEx() = default;
+			ProgressBarOptionsEx(const ProgressBarOptions& base)
+				: ProgressBarOptions(base) {
+			}
+			ProgressBarOptionsEx(ProgressBarOptions&& base) noexcept
+				: ProgressBarOptions(std::move(base)) {
+			}
+			ProgressBarOptionsEx(const ProgressBarOptionsEx&) = default;
+			ProgressBarOptionsEx(ProgressBarOptionsEx&&) noexcept = default;
+			ProgressBarOptionsEx& operator=(const ProgressBarOptions& other) {
+				ProgressBarOptions::operator=(other);
+				return *this;
+			}
+			ProgressBarOptionsEx& operator=(ProgressBarOptions&& other) noexcept {
+				ProgressBarOptions::operator=(std::move(other));
+				return *this;
+			}
+			ProgressBarOptionsEx& operator=(const ProgressBarOptionsEx&) = default;
+			ProgressBarOptionsEx& operator=(ProgressBarOptionsEx&&) noexcept = default;
+
+			template <typename... Args>
+				requires (sizeof...(Args) > 2) && std::constructible_from<ProgressBarOptions, Args...>
+			ProgressBarOptionsEx(Args&&... args) : ProgressBarOptions(std::forward<Args>(args)...) {}
+
+			// custom constructors
+			template<bool Indeterminate>
+			ProgressBarOptionsEx(std::integral_constant<bool, Indeterminate>) : ProgressBarOptions{ .indeterminate = Indeterminate } {}
+			template <typename T> requires std::same_as<std::remove_cvref_t<T>, bool>
+			ProgressBarOptionsEx(T&& indeterminate) noexcept : ProgressBarOptions{ .indeterminate = static_cast<bool>(indeterminate) } {}
+			ProgressBarOptionsEx(int min, int max) : ProgressBarOptions{ .min = min, .max = max } {}
+			ProgressBarOptionsEx(int pos) : ProgressBarOptions{ .pos = pos } {}
+
+		protected:
+			void clampPos() {
+				int lo = static_cast<int>(min);
+				int hi = static_cast<int>(max);
+				if (lo > hi) std::swap(lo, hi);
+				if (pos < lo)      pos = lo;
+				else if (pos > hi) pos = hi;
+			}
+			void addToPos(long long delta) noexcept {
+				long long r = static_cast<long long>(pos) + delta;
+				if (r < INT_MIN)      r = INT_MIN;
+				else if (r > INT_MAX) r = INT_MAX;
+				pos = static_cast<int>(r);
+				clampPos();
+			}
+		public:
+			ProgressBarOptionsEx& operator+=(int delta) noexcept {
+				addToPos(delta);
+				return *this;
+			}
+			ProgressBarOptionsEx& operator-=(int delta) noexcept {
+				addToPos(-static_cast<long long>(delta));
+				return *this;
+			}
+			ProgressBarOptionsEx operator+(int delta) const {
+				ProgressBarOptionsEx tmp = *this;
+				tmp += delta;
+				return tmp;
+			}
+			ProgressBarOptionsEx operator-(int delta) const {
+				ProgressBarOptionsEx tmp = *this;
+				tmp -= delta;
+				return tmp;
+			}
+			ProgressBarOptionsEx& operator++() noexcept {
+				addToPos(1);
+				return *this;
+			}
+			ProgressBarOptionsEx operator++(int) noexcept {
+				ProgressBarOptionsEx old = *this;
+				addToPos(1);
+				return old;
+			}
+			ProgressBarOptionsEx& operator--() noexcept {
+				addToPos(-1);
+				return *this;
+			}
+			ProgressBarOptionsEx operator--(int) noexcept {
+				ProgressBarOptionsEx old = *this;
+				addToPos(-1);
+				return old;
+			}
+		};
+
 	protected:
 		// This class contains runtime state.
 		volatile HWND hwnd = NULL;
@@ -85,6 +182,9 @@ namespace w32oop::ui::dialog::internal {
 		BOOL checked_ = FALSE;
 		ULONGLONG _start_time = 0;
 		LONG_PTR unique_id = 0;
+		ProgressBarOptionsEx _progress_bar;
+		LONG _prev_progress_bar_range = 0;
+		bool _prev_progress_bar_indet = false;
 
 	protected:
 		struct CallbacksContainer {
@@ -181,6 +281,9 @@ namespace w32oop::ui::dialog {
 			_temp_checked_cb = FALSE;
 			checked_ = FALSE;
 			_start_time = 0;
+			_progress_bar = ProgressBarOptionsEx{};
+			_prev_progress_bar_range = 0;
+			_prev_progress_bar_indet = false;
 			callbacks = {};
 			// runtime should not be reset
 		}
@@ -311,6 +414,50 @@ namespace w32oop::ui::dialog {
 			if (hwnd) updateRadioButtonState(btn);
 			return *this;
 		}
+
+	public:
+		// You must set progress_bar otherwise the progress bar configurations will not work at all
+		inline TaskDialog& progress_bar(bool value = true) {
+			// a marquee progress bar can behave like normal, but normal cannot, that's why we directly use marquee bar
+			if (value) config.dwFlags |= TDF_SHOW_MARQUEE_PROGRESS_BAR;
+			else config.dwFlags &= ~TDF_SHOW_MARQUEE_PROGRESS_BAR;
+			return *this;
+		};
+		inline ProgressBarOptionsEx get_progress_bar() const {
+			return _progress_bar;
+		}
+		inline TaskDialog& set_progress_bar(const ProgressBarOptionsEx& value) {
+			_progress_bar = value;
+			if (hwnd) updateButtonState();
+			return *this;
+		}
+		inline TaskDialog& set_progress_bar(ProgressBarOptionsEx&& value) {
+			_progress_bar = std::move(value);
+			if (hwnd) updateButtonState();
+			return *this;
+		}
+		inline TaskDialog& indeterminate_progress_bar(bool value = true) {
+			if (value) {
+				config.dwFlags |= TDF_SHOW_MARQUEE_PROGRESS_BAR; _progress_bar.indeterminate = true;
+			}
+			else {
+				config.dwFlags &= ~TDF_SHOW_MARQUEE_PROGRESS_BAR; _progress_bar.indeterminate = false;
+			}
+			if (hwnd) updateButtonState();
+			return *this;
+		};
+		// utility
+		inline TaskDialog& set_progress_bar_pos(int value) {
+			_progress_bar.pos = value;
+			if (hwnd) updateButtonState();
+			return *this;
+		}
+		inline TaskDialog& set_progress_bar_state(int value) {
+			_progress_bar.state = value;
+			if (hwnd) updateButtonState();
+			return *this;
+		}
+
 #pragma endregion
 
 #undef DECLARE_BOOL_FLAG
@@ -351,10 +498,7 @@ namespace w32oop::ui::dialog {
 			_In_ WPARAM wParam, _In_ LPARAM lParam
 		);
 
-		inline void firstStartup_InitState() {
-			if (config.dwFlags & TDF_VERIFICATION_FLAG_CHECKED) _temp_checked_cb = true;
-			if (config.nDefaultRadioButton) _temp_checked_radio = config.nDefaultRadioButton;
-		}
+		void firstStartup_InitState();
 
 #pragma region Callbacks
 	public:
@@ -365,7 +509,11 @@ namespace w32oop::ui::dialog {
 
 		// callback: return true = normal continue; return false = close dialog
 		// arg: HWND: the window handle
+		// note: do not obfuscate this with `onNavigated` -- this will not be called after navigated
 		DECLARE_CALLBACK_SETTER(onCreated, created);
+		// callback: return true = normal continue; return false = close dialog
+		// arg: HWND: the window handle
+		DECLARE_CALLBACK_SETTER(onNavigated, navigated);
 		// callback: return true = normal continue; return false = close dialog
 		// arg: The time cost (milliseconds)
 		DECLARE_CALLBACK_SETTER(onTimer, timer);
@@ -404,6 +552,7 @@ namespace w32oop::ui::dialog {
 	protected:
 		Runtime BuildRuntime();
 		Runtime* AddRuntimeToCache(Runtime data);
+		Runtime* CurrentRuntime();
 		void RollbackRuntimeCache();
 
 		bool send(UINT message, WPARAM wParam, LPARAM lParam);

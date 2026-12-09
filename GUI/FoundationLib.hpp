@@ -974,7 +974,7 @@ public:
 	constexpr static int DEFAULT_HEIGHT = 144;
 	InputDialog(std::wstring title = L"Input", int width = DEFAULT_WIDTH, int height = DEFAULT_HEIGHT, HWND ownerWindow = NULL) :
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
-			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, nullptr, ownerWindow),
+			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT | WS_EX_COMPOSITED, nullptr, ownerWindow),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
 		uiFont(Window::get_default_font().name()),
 		_logical_width(width), _logical_height(height)
@@ -983,7 +983,7 @@ public:
 	};
 	InputDialog(HWND ownerWindow, std::wstring title = L"Input", int width = DEFAULT_WIDTH, int height = DEFAULT_HEIGHT) :
 		Window(title, (int)(width* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f),
-			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, nullptr, ownerWindow),
+			(int)(height* w32oop::ui::internal::system_dpi_scale_factor() + 0.5f), 0, 0, WS_POPUP | WS_SYSMENU | WS_SIZEBOX | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT | WS_EX_COMPOSITED, nullptr, ownerWindow),
 		m_scale((float)w32oop::ui::internal::system_dpi_scale_factor()),
 		uiFont(Window::get_default_font().name()),
 		_logical_width(width), _logical_height(height)

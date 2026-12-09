@@ -50,7 +50,7 @@ protected:
 				.content(w32oop::util::str::converts::str_wstr(typeid(exc).name() + ": "s + exc.what()))
 				.common_buttons(TDCBF_CANCEL_BUTTON).icon(TD_ERROR_ICON).show(); return;
 		}
-		string out = (PCSTR)w32oop::util::caesar::es(mbText, (isEncrypt ? -1 : 1) * pass);
+		string out((PCSTR)w32oop::util::caesar::es(mbText, (isEncrypt ? -1 : 1) * pass), mbText.size());
 		std::string outStrBuf;
 		if (!isEncrypt) outStrBuf = out;
 		else for (auto& i : out) {

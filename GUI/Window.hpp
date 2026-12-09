@@ -451,8 +451,8 @@ public:
 	virtual RECT rect() const;
 	virtual RECT client_rect() const;
 
-	virtual void center(HWND parent = NULL) final;
-	static void center(HWND, HWND parent);
+	virtual void center(std::optional<HWND> parent = std::nullopt) final;
+	DECLSPEC_NOINLINE static void center(HWND, HWND parent);
 
 	inline void set_topmost(bool isTopmost) {
 		validate_hwnd();

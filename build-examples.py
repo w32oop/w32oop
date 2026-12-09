@@ -1,4 +1,4 @@
-import os, sys
+﻿import os, sys
 import subprocess
 import shutil
 import argparse
@@ -200,6 +200,8 @@ def build_examples(examples_dir, obj_dir, link_exe='link.exe', max_workers=None)
     for root, dirs, files in os.walk(examples_dir):
         if 'demo.cpp' in files and ('deprecated' not in root):
             examples.append((root, os.path.join(root, 'demo.cpp')))
+        if 'main.cpp' in files and ('deprecated' not in root):
+            examples.append((root, os.path.join(root, 'main.cpp')))
 
     library_obj_files = []
     for root_obj, _, obj_files in os.walk(obj_dir):
@@ -284,6 +286,7 @@ def build_examples(examples_dir, obj_dir, link_exe='link.exe', max_workers=None)
 def main():
     parser = argparse.ArgumentParser(description='w32oop 项目构建系统')
     parser.add_argument('--clean', action='store_true', help='清理构建缓存')
+    parser.add_argument('--dir', type=str, default=".examples", help='文件所在文件夹名称')
     parser.add_argument('--jobs', type=int, default=DEFAULT_JOBS, help='最大并发构建任务数')
     args = parser.parse_args()
     if args.jobs < 1:
@@ -318,7 +321,7 @@ def main():
 
     # 步骤 3: 构建示例
     print("\n\033[34m构建示例程序...\033[0m")
-    examples_dir = os.path.join(project_root, '.examples')
+    examples_dir = os.path.join(project_root, args.dir)
     success_count = build_examples(examples_dir, obj_dir, max_workers=args.jobs)
 
     # 统计构建时间

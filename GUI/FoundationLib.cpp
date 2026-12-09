@@ -845,7 +845,8 @@ void w32oop::ui::foundation::InputDialog::paint(EventData& ev) {
 	HDC dc = BeginPaint(hwnd, &ps);
 
 	RECT rc{}; GetClientRect(hwnd, &rc);
-	auto w = rc.right - rc.left, h = rc.bottom - rc.top;
+	auto w = rc.right - rc.left;
+	auto h = rc.bottom - rc.top;
 	// 绘制边框。
 	SetDCPenColor(dc, 0); // 边框颜色：黑色
 	Rectangle(dc, 0, 0, w, h);

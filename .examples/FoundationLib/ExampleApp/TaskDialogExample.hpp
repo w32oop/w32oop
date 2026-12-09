@@ -108,6 +108,7 @@ protected:
 		// verification checkbox, a footer and the shield icon.
 		btnCustom.onClick([this](EventData&) {
 			TaskDialog dlg, dlg2;
+			int myState = 0;
 			// Both declarative and imperative are supported!
 			auto hyperlinkHandler = [&dlg](std::wstring link) -> bool {
 				if (link == L"update1") dlg.title(L"New title").content(L"New contents are here now!\nDo "
@@ -223,7 +224,7 @@ protected:
 				.onHyperlink(hyperlinkHandler)
 				.onCreated([](HWND hwnd2) { return dialog::confirm(hwnd2, L"Dialog created! Continue?"); })
 				.onHelp([&dlg]() { dialog::alert(dlg.get_window_handle(), L"This is help!"); return true; })
-				.onButtonClicked([&dlg, &hyperlinkHandler](int btnId) -> bool {
+				.onButtonClicked([&dlg, &myState, &hyperlinkHandler](int btnId) -> bool {
 					if (btnId != 101) return true;
 					dlg.prepare_navigate()
 						.title(L"Next Step Page").instruction(L"This is the step 2").content(L"New content (timeout: 20000)")
@@ -238,13 +239,106 @@ protected:
 						.default_button(103)
 						.timeout(20000)
 						.onHyperlink(hyperlinkHandler)
-						.onButtonClicked([&dlg, &hyperlinkHandler](int btnId) -> bool {
+						.onButtonClicked([&dlg, &myState, &hyperlinkHandler](int btnId) -> bool {
 							if (btnId != 103) return true;
 							dlg.prepare_navigate()
 								.title(L"Final Page")
 								.instruction(L"This is the final step")
-								.content(L"Final content")
-								.closable()
+								.content(L"Final content\n\n<a href=\"e\">Make Error</a>")
+								.progress_bar()
+								.common_buttons(TDCBF_OK_BUTTON)
+								.onHyperlink([&dlg, &myState](std::wstring href) -> bool {
+									if (href == L"e") {
+										auto temp = dlg.get_progress_bar();
+										temp.indeterminate = false;
+										temp.state = PBST_ERROR;
+										dlg.set_progress_bar(temp);
+										dlg.set_button_enabled(IDOK);
+										myState = 9999;
+									}
+									return true;
+								})
+								.onTimer([&dlg, &myState](ULONGLONG duration) -> bool {
+									switch (myState) {
+									case 0:
+										if (duration < 1000) break;
+										dlg.set_progress_bar(dialog::TaskDialog::ProgressBarOptionsEx(true));
+										myState = 1;
+										break;
+									case 1:
+										if (duration < 2000) break;
+										dlg.set_progress_bar(dialog::TaskDialog::ProgressBarOptionsEx(std::false_type{}));
+										myState = 2;
+										break;
+									case 2:
+										dlg.set_progress_bar(dialog::TaskDialog::ProgressBarOptionsEx(0, 20, 2));
+										myState = 3;
+										break;
+									case 3:
+										if (duration >= 4000) {
+											auto temp = dlg.get_progress_bar();
+											++temp;
+											dlg.set_progress_bar(std::move(temp));
+											myState = 4;
+										}
+										break;
+									case 4:
+										if (duration >= 5000) {
+											auto temp = dlg.get_progress_bar();
+											temp += 2;
+											dlg.set_progress_bar(temp);
+											myState = 5;
+										}
+										break;
+									case 5:
+										if (duration < 8000) break;
+										dlg.set_progress_bar(dialog::TaskDialog::ProgressBarOptions{0, 20, 8});
+										myState = 6;
+										break;
+									case 6:
+										if (duration >= 10000) {
+											auto temp = dlg.get_progress_bar();
+											temp.state = PBST_PAUSED;
+											dlg.set_progress_bar(temp);
+											myState = 7;
+										}
+										break;
+									case 7:
+										if (duration < 12000) break;
+										dlg.set_progress_bar_state(PBST_NORMAL);
+										dlg.set_button_enabled(IDOK, true);
+										myState = 8;
+										break;
+									case 8:
+										if (duration < 15000) break;
+										dlg.set_progress_bar({0, 20, 12});
+										myState = 9;
+										break;
+									case 9:
+										if (duration < 18000) break;
+										dlg.set_progress_bar_pos(15);
+										myState = 10;
+										break;
+									case 10:
+										if (duration < 25000) break;
+										dlg.set_progress_bar_pos(20);
+										myState = 11;
+										break;
+									}
+									return true;
+								})
+								.onNavigated([&dlg](HWND hWnd) -> bool {
+									Window::center(hWnd, GetParent(hWnd));
+									dlg.set_button_enabled(IDOK, false);
+									return true;
+								})
+								.onButtonClicked([&myState](int btn)->bool {
+									if (btn != IDCANCEL) return true;
+									// The dialog close button (Esc, Alt+F4, System menu, ...) are mapped to IDCANCEL
+									// so we can prevent IDCANCEL to prevent close (even if we have only IDOK button)
+									return myState > 7;
+								})
+								.closeable()
 								.navigate();
 							return false;
 						}).navigate();

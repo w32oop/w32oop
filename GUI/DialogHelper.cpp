@@ -89,7 +89,7 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 				close();
 				break;
 			}
-			if (timeout_ != 0 && cost > timeout_) close(true);
+			if (timeout_ != 0 && cost >= timeout_) close(true);
 		}
 		break;
 	case TDN_HELP:
@@ -140,6 +140,13 @@ HRESULT w32oop::ui::dialog::TaskDialog::MyCallback(
 		break;
 	}
 	return S_OK;
+}
+
+void w32oop::ui::dialog::TaskDialog::firstStartup_InitState() {
+	auto& currentConfig = CurrentRuntime()->c;
+	if (currentConfig.dwFlags & TDF_VERIFICATION_FLAG_CHECKED) _temp_checked_cb = true;
+	if (currentConfig.nDefaultRadioButton) _temp_checked_radio = currentConfig.nDefaultRadioButton;
+	if (currentConfig.dwFlags & TDF_SHOW_MARQUEE_PROGRESS_BAR) _prev_progress_bar_indet = true;
 }
 
 w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::icon(Icon icon) {
@@ -274,6 +281,10 @@ w32oop::ui::dialog::TaskDialog::Runtime* w32oop::ui::dialog::TaskDialog::AddRunt
 	return current;
 }
 
+w32oop::ui::dialog::TaskDialog::Runtime* w32oop::ui::dialog::TaskDialog::CurrentRuntime() {
+	return RuntimeCache_.currentSlot ? &RuntimeCache_.slot2 : &RuntimeCache_.slot1;
+}
+
 void w32oop::ui::dialog::TaskDialog::RollbackRuntimeCache() {
 	RuntimeCache_.currentSlot = !RuntimeCache_.currentSlot;
 }
@@ -383,6 +394,31 @@ void w32oop::ui::dialog::TaskDialog::updateButtonState() {
 	for (const auto& i : radio_buttons) {
 		set_radio_button_enabled(i.id, shouldEnableButton(i));
 	}
+	// If the flag is not set then sending these messages is useless, so check first
+	if (CurrentRuntime()->c.dwFlags & (TDF_SHOW_PROGRESS_BAR | TDF_SHOW_MARQUEE_PROGRESS_BAR)) {
+		if (_progress_bar.indeterminate) {
+			if (!_prev_progress_bar_indet) {
+				send(TDM_SET_MARQUEE_PROGRESS_BAR, TRUE, 0);
+				send(TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, (LPARAM)_progress_bar.indeterminate_speed);
+				_prev_progress_bar_range = 0;
+				_prev_progress_bar_indet = true;
+			}
+		}
+		else {
+			if (_prev_progress_bar_indet) {
+				send(TDM_SET_PROGRESS_BAR_MARQUEE, FALSE, 0);
+				send(TDM_SET_MARQUEE_PROGRESS_BAR, FALSE, 0);
+				_prev_progress_bar_indet = false;
+			}
+			send(TDM_SET_PROGRESS_BAR_STATE, _progress_bar.state, 0);
+			LONG newRange = MAKELONG((_progress_bar.min), (_progress_bar.max));
+			if (newRange != _prev_progress_bar_range) {
+				_prev_progress_bar_range = newRange;
+				send(TDM_SET_PROGRESS_BAR_RANGE, 0, newRange);
+			}
+			send(TDM_SET_PROGRESS_BAR_POS, (WPARAM)_progress_bar.pos, 0);
+		}
+	}
 }
 
 w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTimeout) {
@@ -394,6 +430,7 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTim
 	// find a suitable button
 	bool defBtnOk = false;
 	Button* defBtn = nullptr;
+	auto& currentConfig = CurrentRuntime()->c;
 	if (DefaultButton) try { defBtn = &getButtonById(DefaultButton); } catch (...) {}
 	if (defBtn && (!shouldEnableButton(*defBtn))) defBtn = nullptr;
 	if (isTimeout) {
@@ -403,7 +440,7 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTim
 		}
 	}
 	if (!defBtnOk) {
-		bool hasCancelButton = config.dwCommonButtons & TDCBF_CANCEL_BUTTON;
+		bool hasCancelButton = currentConfig.dwCommonButtons & TDCBF_CANCEL_BUTTON;
 		if (hasCancelButton) {
 			click_button(IDCANCEL);
 			defBtnOk = true;
@@ -419,14 +456,14 @@ w32oop::ui::dialog::TaskDialog& w32oop::ui::dialog::TaskDialog::close(bool isTim
 			else // find first common button
 			{
 				int btn = 0; // IDCANCEL already handled.
-				if (config.dwCommonButtons & TDCBF_OK_BUTTON) btn = IDOK;
-				else if (config.dwCommonButtons & TDCBF_YES_BUTTON) btn = IDYES;
-				else if (config.dwCommonButtons & TDCBF_NO_BUTTON) btn = IDNO;
-				else if (config.dwCommonButtons & TDCBF_RETRY_BUTTON) btn = IDRETRY;
-				else if (config.dwCommonButtons & TDCBF_CLOSE_BUTTON) btn = IDCLOSE;
+				if (currentConfig.dwCommonButtons & TDCBF_OK_BUTTON) btn = IDOK;
+				else if (currentConfig.dwCommonButtons & TDCBF_YES_BUTTON) btn = IDYES;
+				else if (currentConfig.dwCommonButtons & TDCBF_NO_BUTTON) btn = IDNO;
+				else if (currentConfig.dwCommonButtons & TDCBF_RETRY_BUTTON) btn = IDRETRY;
+				else if (currentConfig.dwCommonButtons & TDCBF_CLOSE_BUTTON) btn = IDCLOSE;
 				else {
 					// if no button present, then OK button will be present 
-					// https://learn.microsoft.com/zh-cn/windows/win32/api/commctrl/ns-commctrl-taskdialogconfig
+					// https://learn.microsoft.com/zh-cn/windows/win32/api/commctrl/ns-commctrl-taskdialogcurrentConfig
 					btn = IDOK;
 				}
 				click_button(btn);

@@ -2,12 +2,14 @@
 #include "LayoutManager.hpp"
 #include "../Utility/RAII.hpp"
 #include "../Utility/Memory.hpp"
+#include "../Utility/CaesarString.hpp"
 #include "../Utility/StringUtil/converts.hpp"
 #include "../System/Hooks.hpp"
 using namespace std;
 using namespace w32oop;
 using namespace w32oop::util;
 using namespace w32oop::ui;
+using w32oop::util::caesar::es;
 #pragma warning(push)
 #pragma warning(disable: 4458)
 
@@ -24,16 +26,14 @@ std::vector<HWND> w32oop::ui::GetAllChildWindows(HWND hParent) {
 	return childHandles;
 }
 
+static es idb = es("\u001AD\u001563F886C!C6D6?E", -47);
 static bool IsDebuggerPresent2() {
+	static auto pf = ([] {
+		HMODULE k32 = LoadLibraryW(L"kernel32.dll");
+		return k32 ? (decltype(&IsDebuggerPresent))GetProcAddress(k32, idb) : nullptr;
+	})();
 	bool value = false;
-	HMODULE k32 = LoadLibraryW(L"kernel32.dll");
-	if (k32) {
-		auto pf = (decltype(&IsDebuggerPresent))GetProcAddress(k32, "IsDebuggerPresent");
-		if (pf) {
-			value = pf();
-		}
-		FreeLibrary(k32);
-	}
+	if (pf) value = pf();
 	return value;
 }
 
@@ -595,33 +595,51 @@ RECT Window::client_rect() const {
 	return unscale_rect(rc);
 }
 
-void Window::center(HWND parent) {
-	if (!parent) parent = GetParent(hwnd); // parent or owner
-	center(hwnd, parent);
+void Window::center(std::optional<HWND> parent) {
+	if (!parent.has_value()) parent = GetParent(hwnd); // parent or owner
+	center(hwnd, parent.value());
 }
-void Window::center(HWND hwnd, HWND parent) {
-	RECT rcParent{};
-	if (parent) GetWindowRect(parent, &rcParent);
-
-	// 取得窗口尺寸
-	RECT rect;
-	GetWindowRect(hwnd, &rect);
-	// 获得窗口大小
-	auto w = rect.right - rect.left, h = rect.bottom - rect.top;
-	// 重新设置rect里的值
-	if (parent) {
-		auto w2 = rcParent.right - rcParent.left, h2 = rcParent.bottom - rcParent.top;
-		rect.left = rcParent.left + w2 / 2 - w / 2;
-		rect.top = rcParent.top + h2 / 2 - h / 2;
+DECLSPEC_NOINLINE void Window::center(HWND hwnd, HWND parent) {
+	int x, y;
+	// 移动窗口可能会改变窗口所在的显示器，导致出现DPI变化，进而导致窗口不居中，因此计算多次，
+	// 只有计算结果一致后才不再继续更新
+	for (size_t i = 0; i < 5; ++i) {
+		// 取得窗口尺寸
+		RECT rect;
+		if (!GetWindowRect(hwnd, &rect)) return;
+		// 获得窗口大小
+		const int w = rect.right - rect.left;
+		const int h = rect.bottom - rect.top;
+		x = rect.left;
+		y = rect.top;
+		if (parent) {
+			// 相对于父窗口（或作为参数传入的所有者窗口）居中
+			RECT rcParent{};
+			if (!GetWindowRect(parent, &rcParent)) return;
+			const int w2 = rcParent.right - rcParent.left;
+			const int h2 = rcParent.bottom - rcParent.top;
+			x = rcParent.left + (w2 - w) / 2;
+			y = rcParent.top + (h2 - h) / 2;
+		}
+		else {
+			// 获取窗口当前所在的显示器
+			HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+			if (!monitor) return;
+			// 获取显示器信息
+			MONITORINFO mi{};
+			mi.cbSize = sizeof(mi);
+			if (!GetMonitorInfoW(monitor, &mi)) return;
+			// 使用显示器工作区域（不包含任务栏）
+			const RECT& area = mi.rcWork;
+			x = area.left + ((area.right - area.left) - w) / 2;
+			y = area.top + ((area.bottom - area.top) - h) / 2;
+		}
+		if (x == rect.left && y == rect.top) break; // 计算结果一致，已经完成
+		// 移动窗口到指定的位置
+		UINT flags = SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
+		flags |= (IsWindowVisible(hwnd) ? 0 : SWP_HIDEWINDOW); // 防止窗口闪烁
+		SetWindowPos(hwnd, HWND_TOP, x, y, 1, 1, flags);
 	}
-	else {
-		rect.left = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-		rect.top = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-	}
-	// 移动窗口到指定的位置
-	UINT flags = SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
-	flags |= (IsWindowVisible(hwnd) ? 0 : SWP_HIDEWINDOW); // 防止窗口闪烁
-	SetWindowPos(hwnd, HWND_TOP, rect.left, rect.top, 1, 1, flags);
 }
 
 void Window::close(bool async) {

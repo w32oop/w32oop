@@ -74,6 +74,12 @@ static const std::vector<MyExample> Examples {
 	MyExample(L"--- [Advanced] ---", [](HWND) { return nullptr; }),
 	MyExample(L"About", [](HWND parent) { return std::make_shared<AboutView>(parent); }),
 	MyExample(L"Options", [](HWND parent) { return std::make_shared<OptionsView>(parent); }),
+	MyExample(L"More", [](HWND parent) {
+		Menu({
+			MenuItem(L"Center main window", 1, [parent] { Window::center(parent, GetParent(parent)); }),
+		}).pop();
+		return nullptr;
+	}),
 	MyExample(L"Quit", [](HWND hwnd) {
 		if (dialog::confirm(hwnd, L"Are you sure?", L"Quit"))
 			PostMessageW(hwnd, WM_CLOSE, 0, 0);
