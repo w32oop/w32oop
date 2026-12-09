@@ -515,6 +515,10 @@ protected:
 	// Windows 要求窗口销毁只能在创建窗口的线程中进行；不应以任何方式试图绕过此限制（如，直接使用 DestroyWindow(hwnd) ——那样同样会失败）
 	virtual void destroy();
 
+private:
+	void _internal_destroy();
+
+protected:
 	virtual void override_style(LONG_PTR style);
 	virtual void override_style_ex(LONG_PTR styleEx);
 

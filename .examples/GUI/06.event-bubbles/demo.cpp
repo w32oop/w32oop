@@ -80,8 +80,8 @@ namespace MyDemo {
 		}
 
 	public:
-		EventBubbleDemoEx(const wstring& title, int width, int height, int x = 0, int y = 0)
-			: Window(title, width, height, x, y, WS_OVERLAPPEDWINDOW | WS_VSCROLL) {
+		EventBubbleDemoEx(HWND owner, const wstring& title, int width, int height, int x = 0, int y = 0)
+			: Window(title, width, height, x, y, WS_OVERLAPPEDWINDOW | WS_VSCROLL, 0, NULL, owner) {
 		}
 
 	protected:
@@ -243,7 +243,7 @@ namespace MyDemo {
 				event.stopPropagation();
 				disable();
 				std::thread([this] {
-					MyDemo::EventBubbleDemoEx app(L"Event Bubble Demo Ex", 480, 320);
+					MyDemo::EventBubbleDemoEx app(hwnd, L"Event Bubble Demo Ex", 480, 320);
 					app.create();
 					app.set_main_window();
 					app.center();

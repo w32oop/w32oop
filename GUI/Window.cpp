@@ -343,7 +343,7 @@ Window& Window::operator=(Window&& other) noexcept {
 		if (setup_info) std::exchange(setup_info, nullptr);
 		if (_MyLayoutManager) { _MyLayoutManager->detach(); _MyLayoutManager = nullptr; }
 		if (hwnd) try {
-			destroy();
+			_internal_destroy();
 		}
 		catch (...) {
 			std::terminate();
@@ -748,6 +748,13 @@ void Window::destroy() {
 	}
 }
 
+void Window::_internal_destroy() {
+	try {
+		if (hwnd) destroy();
+	}
+	catch (window_already_destroyed_exception&) {}
+}
+
 void Window::setLayoutManager(LayoutManager* lpLayoutManager) {
 	validate_thread(); // 特意不检查hwnd，因为布局管理器被设计为可安全地在窗口创建前调用
 	if (_MyLayoutManager && _MyLayoutManager != lpLayoutManager) _MyLayoutManager->detach();
@@ -1038,7 +1045,7 @@ void Window::dispatchEventForWindow(EventData& data) {
 Window::~Window() {
 	if (setup_info) setup_info = nullptr;
 	try {
-		if (hwnd) destroy();
+		if (hwnd) _internal_destroy();
 	}
 	catch (...) {
 		std::terminate();
