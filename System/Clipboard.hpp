@@ -33,17 +33,16 @@ namespace w32oop::def {
 namespace w32oop::system {
 	// single thread API, do not access with multiple threads
 	class ClipboardSession : public w32ClipboardObject {
-		friend class Clipboard;
 	protected:
 		class Lock final {
 		public:
 			explicit Lock(HWND owner, DWORD timeoutMs = 1000) : owner_(owner) {
 				const ULONGLONG start = ::GetTickCount64();
-				for (;;) {
+				while (true) {
 					if (::OpenClipboard(owner_)) { open_ = true; return; }
 					if (::GetTickCount64() - start >= ULONGLONG(timeoutMs))
 						throw exceptions::clipboard_open_failed_exception();
-					::Sleep(10);
+					::SleepEx(10, TRUE);
 				}
 			}
 			~Lock() { if (open_) ::CloseClipboard(); }

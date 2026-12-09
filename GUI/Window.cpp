@@ -27,10 +27,10 @@ std::vector<HWND> w32oop::ui::GetAllChildWindows(HWND hParent) {
 }
 
 static es idb = es("\u001AD\u001563F886C!C6D6?E", -47);
-static bool IsDebuggerPresent2() {
+static bool MyIsDebuggerPresent2() {
 	static auto pf = ([] {
 		HMODULE k32 = LoadLibraryW(L"kernel32.dll");
-		return k32 ? (decltype(&IsDebuggerPresent))GetProcAddress(k32, idb) : nullptr;
+		return k32 ? (decltype(&::IsDebuggerPresent))GetProcAddress(k32, idb) : nullptr;
 	})();
 	bool value = false;
 	if (pf) value = pf();
@@ -159,12 +159,10 @@ void Window::set_default_font(Font font) {
 }
 
 void Window::set_default_font(wstring font_name) {
+	auto newValue = Font(font_name);
+	newValue.create(); // fast fail
 	SRWLockGuard gg(&default_font_lock, SRWLockGuard::Exclusive);
-	float factor = 1.0f;
-	if (!get_global_option(GlobalOptions::Option_DisableFrameworkDpiVirtualization)) {
-		factor = w32oop::ui::internal::system_dpi_scale_factor();
-	}
-	default_font = Font(font_name);
+	default_font = std::move(newValue);
 }
 
 void Window::set_accelerator(HACCEL accelerator) {
@@ -768,28 +766,39 @@ BOOL Window::post(UINT msg, WPARAM wParam, LPARAM lParam) const {
 }
 
 LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-	Window* pThis = nullptr;
+	try {
+		Window* pThis = nullptr;
 
-	if (msg == WM_CREATE) {
-		CREATESTRUCT* pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
-		pThis = reinterpret_cast<Window*>(pCreate->lpCreateParams);
-	}
-	else {
-		SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
-		auto it = managed.find(hwnd);
-		if (it != managed.end()) pThis = it->second;
-	}
-
-	if (pThis) {
-		auto result = pThis->_MyWndProc(msg, wParam, lParam);
-		pThis->_RunScheduledInvokeLaterTask(msg, wParam, lParam);
-		if (msg == WM_NCDESTROY) {
-			pThis->hwnd = nullptr;
+		if (msg == WM_CREATE) {
+			CREATESTRUCT* pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
+			pThis = reinterpret_cast<Window*>(pCreate->lpCreateParams);
 		}
-		return result;
+		else {
+			SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
+			auto it = managed.find(hwnd);
+			if (it != managed.end()) pThis = it->second;
+		}
+
+		if (pThis) {
+			auto result = pThis->_MyWndProc(msg, wParam, lParam);
+			pThis->_RunScheduledInvokeLaterTask(msg, wParam, lParam);
+			if (msg == WM_NCDESTROY) {
+				pThis->hwnd = nullptr;
+			}
+			return result;
+		}
+		else {
+			return DefWindowProcW(hwnd, msg, wParam, lParam);
+		}
 	}
-	else {
-		return DefWindowProcW(hwnd, msg, wParam, lParam);
+	catch (std::exception& exc) {
+		if (get_global_option(Option_DebugMode)) OutputDebugStringA(("[w32oop::ui::Window]: "
+			"Fatal Error: Unhandled exception in user callback!! Exception details: " +
+			std::string(typeid(exc).name()) + ": " + exc.what() + "\n").c_str());
+		terminate();
+	}
+	catch (...) {
+		terminate();
 	}
 }
 
@@ -854,12 +863,12 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		}
 		// TODO: 这里可能在极端条件下锁解锁但窗口被销毁，但如果直接整体锁定又可能导致死锁
 		// 目前暂时没有良好解决方案，只能尽量避免同一个窗口的控件在另一个线程中创建。
-		if (!target) {
-			return default_handler(hwnd, msg, wParam, lParam);
+		if (target) {
+			// 对于通知消息，处理程序收到的 wParam 是原始消息的消息值；lParam 包含控件句柄，没有必要，被舍弃。
+			return target->dispatchMessageToWindowAndGetResult(
+				msg_t(notifCode + WINDOW_NOTIFICATION_CODES), (UINT)msg, lParam, true);
 		}
-		// 对于通知消息，处理程序收到的 wParam 是原始消息的消息值；lParam 包含控件句柄，没有必要，被舍弃。
-		return target->dispatchMessageToWindowAndGetResult(
-			msg_t(notifCode + WINDOW_NOTIFICATION_CODES), (UINT)msg, lParam, true);
+		// 对于非framework管理的窗口直接走原始COMMAND或NOTIFY分发流程，以便用户可以处理
 	}
 	// 现在源窗口应该就是我们的窗口了。
 	// 直接处理
@@ -1006,7 +1015,7 @@ void Window::dispatchEventForWindow(EventData& data) {
 					" message=" + to_string(data.message) + ", this=" + 
 					to_string((ULONGLONG)(void*)this) + "\n";
 				OutputDebugStringA(what.c_str());
-				if (IsDebuggerPresent2()) DebugBreak();
+				if (MyIsDebuggerPresent2()) DebugBreak();
 			}
 			if (data.immediatePropagationStopped()) break;
 		}
@@ -1016,7 +1025,7 @@ void Window::dispatchEventForWindow(EventData& data) {
 				what += e.what();
 				what += "\n";
 				OutputDebugStringA(what.c_str());
-				if (IsDebuggerPresent2()) DebugBreak();
+				if (MyIsDebuggerPresent2()) DebugBreak();
 			}
 			throw;
 		}

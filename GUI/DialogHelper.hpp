@@ -19,8 +19,11 @@ namespace w32oop::ui::dialog::internal {
 			title, mainInstruction, content, footer, checkbox,
 			expandBtnText, collapseBtnText, extraContent;
 	};
+}
+
+namespace w32oop::ui::dialog {
 	// This contains data and configurations, which can be copied safely
-	class TaskDialogConfigurationCentral : public w32GUIObject {
+	class TaskDialogConfiguration : public w32GUIObject {
 	protected:
 		// only call this when copying config from other
 		virtual void applyInternalFix() {
@@ -34,7 +37,7 @@ namespace w32oop::ui::dialog::internal {
 		TASKDIALOGCONFIG config{
 			.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW,
 		};
-		TaskDialog_StrConfigContainer strConfig;
+		internal::TaskDialog_StrConfigContainer strConfig;
 		ULONGLONG timeout_ = 0;
 
 	public:
@@ -69,6 +72,9 @@ namespace w32oop::ui::dialog::internal {
 			*this = {};
 		}
 	};
+}
+
+namespace w32oop::ui::dialog::internal {
 	// This class is for internal use only!!
 	class TaskDialogExtRuntimeData {
 	public:
@@ -218,7 +224,7 @@ namespace w32oop::ui::dialog::internal {
 }
 
 namespace w32oop::ui::dialog {
-	class TaskDialog final : public internal::TaskDialogConfigurationCentral, public internal::TaskDialogExtRuntimeData {
+	class TaskDialog final : public TaskDialogConfiguration, public internal::TaskDialogExtRuntimeData {
 	protected:
 		void AssocateSelfWithManaged();
 		void DetachSelfWithManaged();
@@ -234,7 +240,7 @@ namespace w32oop::ui::dialog {
 
 		TaskDialog(const TaskDialog&) = delete;
 		TaskDialog& operator=(const TaskDialog&) = delete;
-		TaskDialog(TaskDialog&& other) noexcept : internal::TaskDialogConfigurationCentral(std::move(other)), internal::TaskDialogExtRuntimeData(std::move(other)) {
+		TaskDialog(TaskDialog&& other) noexcept : TaskDialogConfiguration(std::move(other)), internal::TaskDialogExtRuntimeData(std::move(other)) {
 			((internal::TaskDialogExtRuntimeData&&)other) = {};
 			if (unique_id) AssocateSelfWithManaged();
 		};
@@ -242,7 +248,7 @@ namespace w32oop::ui::dialog {
 			if (this != &other) {
 				if (hwnd) close();
 				if (unique_id) DetachSelfWithManaged();
-				internal::TaskDialogConfigurationCentral::operator=(std::move(other));
+				TaskDialogConfiguration::operator=(std::move(other));
 				internal::TaskDialogExtRuntimeData::operator=(std::move(other));
 				((internal::TaskDialogExtRuntimeData&&)other) = {}; // so we do not get stack overflow; if directly use `other = {}` then stack will be f**ked
 				if (unique_id) AssocateSelfWithManaged();
@@ -250,14 +256,14 @@ namespace w32oop::ui::dialog {
 			return *this;
 		};
 
-		TaskDialog(const internal::TaskDialogConfigurationCentral& other) : internal::TaskDialogConfigurationCentral(other) {
+		TaskDialog(const TaskDialogConfiguration& other) : TaskDialogConfiguration(other) {
 			applyInternalFix();
 		};
-		TaskDialog& operator=(const internal::TaskDialogConfigurationCentral& other) {
+		TaskDialog& operator=(const TaskDialogConfiguration& other) {
 			if (this != &other) {
 				if (hwnd) close();
 				if (unique_id) DetachSelfWithManaged();
-				internal::TaskDialogConfigurationCentral::operator=(other);
+				TaskDialogConfiguration::operator=(other);
 				applyInternalFix();
 			}
 			return *this;
@@ -265,7 +271,7 @@ namespace w32oop::ui::dialog {
 
 	public:
 		// For security reasons, event callbacks are not supported to copy. (although it is copiable in fact)
-		inline const internal::TaskDialogConfigurationCentral& asConfiguration() const {
+		inline const TaskDialogConfiguration& asConfiguration() const {
 			return *this;
 		}
 
@@ -275,7 +281,7 @@ namespace w32oop::ui::dialog {
 		}
 
 		void resetConfig() override {
-			internal::TaskDialogConfigurationCentral::resetConfig();
+			TaskDialogConfiguration::resetConfig();
 			nButton_ = nRadioButton_ = 0;
 			_temp_checked_radio = 0;
 			_temp_checked_cb = FALSE;

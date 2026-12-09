@@ -766,6 +766,13 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 			SWP_NOZORDER | SWP_NOACTIVATE);
 	}
 
+	// 在这里创建 paint 中所需的字体。
+	promptFont = Font(Window::get_default_font().name(), 15);
+	promptFont.scale_factor(m_scale);
+	systemFont = Font(L"System", 16);
+	systemFont.scale_factor(m_scale);
+
+	// 调整窗口位置
 	center();
 
 	WCHAR okText[32]{}, cancelText[32]{};
@@ -822,12 +829,7 @@ void w32oop::ui::foundation::InputDialog::onCreated() {
 	register_hot_key(1, 0, 1, VK_RETURN, onOk2, HotKeyOptions::Windowed);
 	register_hot_key(0, 0, 0, VK_ESCAPE, onCancel, HotKeyOptions::Windowed);
 
-	// 在这里创建 paint 中所需的字体。
-	promptFont = Font(Window::get_default_font().name(), 15);
-	promptFont.scale_factor(m_scale);
 	editBox.set_font_object(promptFont);
-	systemFont = Font(L"System", 16);
-	systemFont.scale_factor(m_scale);
 
 	// 布局控件
 	isCreated = true;

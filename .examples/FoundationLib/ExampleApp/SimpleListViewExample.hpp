@@ -225,7 +225,7 @@ protected:
 			: L"Right-click outside a row.");
 		if (!hasRow) return;
 
-		Menu menu(std::vector<MenuItem>{
+		Menu menu({
 			MenuItem(L"Copy cell (not selected)", 1, [this, item, cell] {
 				try {
 					ClipboardSession(hwnd).setText(list.get_cell(item, cell));

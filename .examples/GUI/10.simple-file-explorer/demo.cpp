@@ -303,7 +303,7 @@ protected:
 		const bool hasDrive = any_of(selected.begin(), selected.end(),
 			[](const Entry& entry) { return entry.drive; });
 
-		Menu menu(vector<MenuItem>{
+		Menu menu({
 			MenuItem(L"Open", 1, [this] {
 				const auto items = selectedEntries();
 				if (items.size() == 1) {

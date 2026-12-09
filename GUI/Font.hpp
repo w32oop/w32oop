@@ -56,7 +56,7 @@ namespace w32oop::ui {
 		/// </summary>
 		/// <param name="font_name">字体名称</param>
 		/// <param name="font_size">逻辑大小。将基于缩放系数自动转换为物理大小。默认：13epx</param>
-		Font(std::wstring font_name, float font_size = 13.0f) {
+		explicit Font(std::wstring font_name, float font_size = 13.0f) {
 			// 12(9pt) seems too small, 14(10.5pt) seems too big, so we use 13
 			configuration = Configuration{ .name = std::move(font_name), .size = font_size };
 			if (validate_configuration()) update();

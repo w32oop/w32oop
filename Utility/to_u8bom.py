@@ -62,8 +62,8 @@ def process_files():
                         print(f"\033[32mConverted: {filepath}\033[0m")
                     else:
                         print(f"\033[31mFailed   : {filepath}\033[0m")
-                else:
-                    print(f"\033[36mSkipped  : {filepath}\033[0m")
+                # else:
+                #     print(f"\033[36mSkipped  : {filepath}\033[0m")
 
 if __name__ == '__main__':
     import sys

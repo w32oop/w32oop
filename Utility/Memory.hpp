@@ -46,7 +46,7 @@ namespace w32oop::util::memory {
 		std::unique_ptr<uint8_t[]> read(const void* address, size_t size) {
 			auto buffer = std::make_unique<uint8_t[]>(size);
 			SIZE_T nRead = 0;
-			if (!ReadProcessMemory2(GetCurrentProcess(), address, buffer.get(), size, &nRead) || nRead != size) {
+			if (!w32oop::util::memory::ReadProcessMemory2(GetCurrentProcess(), address, buffer.get(), size, &nRead) || nRead != size) {
 				throw memory_check_failed_exception();
 			}
 			return buffer;
@@ -57,7 +57,7 @@ namespace w32oop::util::memory {
 		template<typename Ty> bool read(const Ty* address, Ty* out) {
 			constexpr size_t size = sizeof(Ty);
 			SIZE_T nRead = 0;
-			if (!ReadProcessMemory2(GetCurrentProcess(), address, out, size, &nRead) || nRead != size) {
+			if (!w32oop::util::memory::ReadProcessMemory2(GetCurrentProcess(), address, out, size, &nRead) || nRead != size) {
 				return false;
 			}
 			return true;
@@ -77,13 +77,13 @@ namespace w32oop::util::memory {
 
 		void write(void* address, const void* value, size_t size) {
 			SIZE_T nWritten = 0;
-			if (!WriteProcessMemory2(GetCurrentProcess(), address, value, size, &nWritten) || nWritten != size) {
+			if (!w32oop::util::memory::WriteProcessMemory2(GetCurrentProcess(), address, value, size, &nWritten) || nWritten != size) {
 				throw memory_check_failed_exception();
 			}
 		}
 		template<typename Ty> bool write(Ty* address, const void* value) {
 			SIZE_T nWritten = 0;
-			if (!WriteProcessMemory2(GetCurrentProcess(), address, value, sizeof(Ty), &nWritten) || nWritten != sizeof(Ty)) {
+			if (!w32oop::util::memory::WriteProcessMemory2(GetCurrentProcess(), address, value, sizeof(Ty), &nWritten) || nWritten != sizeof(Ty)) {
 				return false;
 			}
 			return true;
@@ -118,7 +118,7 @@ namespace w32oop::util::memory {
 		SIZE_T read{};
 		ResultTy buffer2{};
 		do {
-			if (!ReadProcessMemory2(hProcess, input, &buffer, sizeToRead, &read) || sizeToRead != read) {
+			if (!w32oop::util::memory::ReadProcessMemory2(hProcess, input, &buffer, sizeToRead, &read) || sizeToRead != read) {
 				return false;
 			}
 			++input;
