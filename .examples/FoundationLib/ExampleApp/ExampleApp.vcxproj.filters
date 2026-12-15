@@ -81,6 +81,9 @@
     <ClCompile Include="..\..\..\Utility\Memory.cpp">
       <Filter>w32oop</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\GUI\Compatibility.cpp">
+      <Filter>w32oop</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="app.manifest">
@@ -264,6 +267,9 @@
     </ClInclude>
     <ClInclude Include="RgbColorExample.hpp">
       <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\GUI\Compatibility.hpp">
+      <Filter>w32oop</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

@@ -30,7 +30,7 @@ namespace w32oop::util::memory {
 		_Out_opt_ SIZE_T * lpNumberOfBytesWritten
 	);
 
-	class MemoryChecker : public w32Object {
+	class MemoryChecker final {
 	public:
 		MemoryChecker() {};
 		~MemoryChecker() {};

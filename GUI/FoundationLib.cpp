@@ -755,7 +755,7 @@ void w32oop::ui::foundation::InputDialog::register_class_if_needed() {
 
 void w32oop::ui::foundation::InputDialog::onCreated() {
 	// GetDpiForSystem 在实时切换缩放后可能返回旧值，以窗口实际 DPI 为准校正。
-	UINT actualDpi = w32oop::ui::internal::get_window_dpi(hwnd);
+	UINT actualDpi = w32oop::ui::compatibility::get_window_dpi(hwnd);
 	float actualScale = (float)actualDpi / 96.0f;
 	if (actualScale != m_scale) {
 		m_scale = actualScale;
@@ -955,6 +955,7 @@ void w32oop::ui::foundation::InputDialog::onDpiChanged(EventData& ev) {
 			suggested->bottom - suggested->top,
 			SWP_NOZORDER | SWP_NOACTIVATE);
 	}
+	post(WM_SIZE);
 	update();
 }
 

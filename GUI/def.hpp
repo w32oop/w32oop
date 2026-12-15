@@ -55,6 +55,7 @@ namespace w32oop::exceptions {
     w32oop_declare_exception_class_from(window_has_no_parent, window_exception);
     w32oop_declare_exception_class_from(window_parent_not_managed, window_exception);
     w32oop_declare_exception_class_from(window_dangerous_thread_operation, window_exception);
+    w32oop_declare_exception_class_from(window_message_is_reserved, window_exception);
     w32oop_declare_exception_class_from(window_hotkey_duplication, window_exception);
 
     w32oop_declare_exception_class_from(gdi, ui_exception);
@@ -74,6 +75,8 @@ namespace w32oop::exceptions {
 #include <CommCtrl.h>
 
 namespace w32oop::ui {
+    constexpr UINT WM_W32OOP_RESERVED_MESSAGE = 0xBB7Fu;
+
     constexpr ULONGLONG WINDOW_NOTIFICATION_CODES = 0x0000800100000000ULL;
     constexpr ULONGLONG WINDOW_NOTIFICATION_CODES_SUPREMUM = 0x0000800200000000ULL;
     constexpr ULONGLONG WM_MENU_CHECKED = 0x0000100100000000ULL;

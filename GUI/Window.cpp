@@ -1,4 +1,5 @@
 ﻿#include "Window.hpp"
+#include "Compatibility.hpp"
 #include "LayoutManager.hpp"
 #include "../Utility/RAII.hpp"
 #include "../Utility/Memory.hpp"
@@ -95,32 +96,6 @@ namespace w32oop::ui::internal {
 			return proc(nCode, wParam, lParam, user);
 		}
 	};
-	UINT get_system_dpi() {
-		HMODULE user32 = GetModuleHandleW(L"user32.dll");
-		if (user32) {
-			auto pGetDpiForSystem = (UINT(WINAPI*)())GetProcAddress(user32, "GetDpiForSystem");
-			if (pGetDpiForSystem) return pGetDpiForSystem();
-		}
-		HDC screen = GetDC(NULL);
-		UINT dpi = (UINT)GetDeviceCaps(screen, LOGPIXELSX);
-		ReleaseDC(NULL, screen);
-		return dpi ? dpi : 96;
-	}
-	UINT get_window_dpi(HWND hwnd) {
-		HMODULE user32 = GetModuleHandleW(L"user32.dll");
-		if (user32) {
-			auto pGetDpiForWindow = (UINT(WINAPI*)(HWND))GetProcAddress(user32, "GetDpiForWindow");
-			if (pGetDpiForWindow) {
-				UINT dpi = pGetDpiForWindow(hwnd);
-				if (dpi) return dpi;
-			}
-		}
-		// 老系统没有 GetDpiForWindow，退回系统 DPI。
-		return get_system_dpi();
-	}
-	float system_dpi_scale_factor() {
-		return (float)get_system_dpi() / 96.0f;
-	}
 }
 
 
@@ -244,7 +219,7 @@ HWND Window::new_window() {
 
 void Window::_XxxInternalFixDpiForWindow() {
 	// GetDpiForSystem 在实时切换缩放后可能返回旧值，以窗口实际 DPI 为准校正。
-	UINT actualDpi = w32oop::ui::internal::get_window_dpi(hwnd);
+	UINT actualDpi = compatibility::get_window_dpi(hwnd);
 	float actualFactor = (float)actualDpi / 96.0f;
 	if (actualFactor != _dpi_scale_factor) {
 		_dpi_scale_factor = actualFactor;
@@ -297,12 +272,12 @@ Window::Window(
 	setup_info->styleEx = styleEx;
 	setup_info->hMenu = hMenu;
 	setup_info->parent = hParent;
-	_dpi_scale_factor = (float)w32oop::ui::internal::system_dpi_scale_factor();
+	_dpi_scale_factor = (float)compatibility::system_dpi_scale_factor();
 }
 
 Window::Window() {
 	setup_info = nullptr;
-	_dpi_scale_factor = (float)w32oop::ui::internal::system_dpi_scale_factor();
+	_dpi_scale_factor = (float)compatibility::system_dpi_scale_factor();
 }
 
 #define WINDOW_PROCESS_OBJECT_MEMBERS(use) \
@@ -528,7 +503,8 @@ bool Window::force_focus(DWORD timeout) {
 	// 通过线程注入，强行获取焦点
 	HMODULE user32 = GetModuleHandleW(L"user32.dll");
 	if (!user32) return focus();
-	LPTHREAD_START_ROUTINE AllowSetForegroundWindow = (LPTHREAD_START_ROUTINE)GetProcAddress(user32, "AllowSetForegroundWindow");
+	LPTHREAD_START_ROUTINE AllowSetForegroundWindow = (LPTHREAD_START_ROUTINE)
+		GetProcAddress(user32, "AllowSetForegroundWindow");
 	if (!AllowSetForegroundWindow) return focus();
 	HANDLE hProcess = OpenProcess(
 		// https://learn.microsoft.com/zh-cn/windows/win32/api/processthreadsapi/nf-processthreadsapi-createremotethread
@@ -537,7 +513,8 @@ bool Window::force_focus(DWORD timeout) {
 		FALSE, pid
 	);
 	if (!hProcess) return focus();
-	HANDLE hThread = CreateRemoteThread(hProcess, NULL, 0, AllowSetForegroundWindow, (LPVOID)(size_t)GetCurrentProcessId(), CREATE_SUSPENDED, NULL);
+	HANDLE hThread = CreateRemoteThread(hProcess, NULL, 0, AllowSetForegroundWindow,
+		(LPVOID)(size_t)GetCurrentProcessId(), CREATE_SUSPENDED, NULL);
 	CloseHandle(hProcess);
 	if (!hThread) return focus();
 	ResumeThread(hThread);
@@ -776,9 +753,12 @@ LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	try {
 		Window* pThis = nullptr;
 
-		if (msg == WM_CREATE) {
-			CREATESTRUCT* pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
-			pThis = reinterpret_cast<Window*>(pCreate->lpCreateParams);
+		if (msg == WM_CREATE || msg == WM_NCCREATE) {
+			CREATESTRUCTW cs{};
+			if (!lParam || !util::memory::MemoryChecker().read(reinterpret_cast<CREATESTRUCTW*>(lParam), &cs))
+				return DefWindowProcW(hwnd, msg, wParam, lParam);
+			pThis = reinterpret_cast<Window*>(cs.lpCreateParams);
+			if (!util::memory::MemoryChecker().readable(pThis)) return DefWindowProcW(hwnd, msg, wParam, lParam);
 		}
 		else {
 			SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
@@ -787,11 +767,10 @@ LRESULT Window::StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		}
 
 		if (pThis) {
+			if (msg == WM_NCCREATE) pThis->hwnd = hwnd;
 			auto result = pThis->_MyWndProc(msg, wParam, lParam);
 			pThis->_RunScheduledInvokeLaterTask(msg, wParam, lParam);
-			if (msg == WM_NCDESTROY) {
-				pThis->hwnd = nullptr;
-			}
+			if (msg == WM_NCDESTROY) pThis->hwnd = nullptr;
 			return result;
 		}
 		else {
@@ -817,6 +796,9 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	if (msg == WM_DESTROY) {
 		// 窗口被销毁
 		return destroy_handler_internal(wParam, lParam);
+	}
+	if (msg == WM_W32OOP_RESERVED_MESSAGE) {
+		return _FrameworkInternalDispatch(wParam, lParam);
 	}
 	// 处理窗口消息
 	_MyInternalWndProc(msg, wParam, lParam);
@@ -884,32 +866,39 @@ LRESULT Window::_MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 
 void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	switch (msg) {
+	case WM_NCCREATE:
+		if (
+			!get_global_option(Option_DisableNonClientDpiScaling) &&
+			!(GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD) &&
+			compatibility::are_dpi_awareness_context_equal(
+				compatibility::get_dpi_awareness_context(hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE)
+		) {
+			if (compatibility::enable_nonclient_dpi_scaling(hwnd)) {
+				if (get_global_option(Option_DebugMode)) {
+					OutputDebugStringW((L"[w32oop::ui::Window]: Enabled nonclient DPI scaling for top-"
+						L"level window " + to_wstring((ULONGLONG)(void*)hwnd) + L"\n").c_str());
+				}
+			}
+		}
+		break;
+
 	case WM_SYSCOLORCHANGE: 
-		{
+		if (!(GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD)) {
 			// 转发到控件。
 			// https://learn.microsoft.com/zh-cn/windows/win32/controls/control-messages
 			auto controls = GetAllChildWindows(hwnd);
 			for (HWND child : controls) {
-				bool isManaged = false;
-				{
-					SRWLockGuard gg(&managed_lock, SRWLockGuard::Shared);
-					isManaged = managed.find(child) != managed.end();
-				}
-				if (isManaged) SendMessageW(child, (UINT)msg, wParam, lParam);
+				SendMessageW(child, (UINT)msg, wParam, lParam);
 			}
 		}
 		break;
 
 	case WM_SIZE:
-		if (created() && _MyLayoutManager) _MyLayoutManager->doLayout();
+		send(WM_W32OOP_RESERVED_MESSAGE, WM_SIZE);
 		break;
 		
-	case 0x02E2:
-		{
-			if (!is_framework_dpi_virtualization_allowed()) break;
-			update_dpi_scale_factor((float)internal::get_window_dpi(hwnd) / 96.0f, false);
-			update_font();
-		}
+	case 0x02E2: // WM_DPICHANGED_BEFOREPARENT
+		if (is_framework_dpi_virtualization_allowed()) send(WM_W32OOP_RESERVED_MESSAGE, 0x2E2);
 		break;
 
 	case WM_IME_STARTCOMPOSITION:
@@ -948,6 +937,25 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 	default:
 		return;
 	}
+}
+
+LRESULT Window::_FrameworkInternalDispatch(WPARAM wParam, LPARAM lParam) {
+	// Warning : This function is for internal communication only and is not a stable public API
+	// Do not rely on these handling logic below if you are creating application using the framework!
+	switch (wParam) {
+	case 1:
+		return (LRESULT)lParam;
+	case WM_SIZE: // Do layout
+		if (created() && _MyLayoutManager) _MyLayoutManager->doLayout();
+		break;
+	case 0x2E2:
+		if (is_framework_dpi_virtualization_allowed()) {
+			update_dpi_scale_factor((float)compatibility::get_window_dpi(hwnd) / 96.0f, false);
+			update_font();
+		}
+		break;
+	}
+	return 0;
 }
 
 LRESULT Window::dispatchMessageToWindowAndGetResult(msg_t msg, WPARAM wParam, LPARAM lParam, bool isNotification) {
@@ -1184,7 +1192,8 @@ LRESULT Window::keyboard_proc(
 ) {
 	HotKeyProcInternal* user = reinterpret_cast<HotKeyProcInternal*>(userdata);
 	lock_guard lock(hotkey_handlers_mutex);
-	// 如果 代码 小于零，挂钩过程必须将消息传递给 w32oop::system::MyCallNextHookEx 函数，而无需进一步处理，并且应返回 w32oop::system::MyCallNextHookEx 返回的值。
+	// 如果 代码 小于零，挂钩过程必须将消息传递给 w32oop::system::MyCallNextHookEx 函数，
+	// 而无需进一步处理，并且应返回 w32oop::system::MyCallNextHookEx 返回的值。
 	// https://learn.microsoft.com/zh-cn/windows/win32/winmsg/keyboardproc
 	if (code < 0 || ((lParam >> 31) & 1)) {
 		return w32oop::system::MyCallNextHookEx(user->hHook, code, wParam, lParam);
@@ -1224,18 +1233,24 @@ void Window::m_onCreated() {
 	// 这个由于需要修改返回值不能塞到InternalWndProc
 	addEventListener(0x02E0, [this](EventData& ev) { // WM_DPICHANGED
 		if (!is_framework_dpi_virtualization_allowed()) return;
+		std::vector<HWND> children;
+		// 如果不是 PMv2 ，子控件会收不到 02E2 导致布局错误，需要手动通知子控件
+		// (但仅用于 framework DPI 处理，如果不是 PMv2 不应该发送假的系统消息)
+		if (compatibility::are_dpi_awareness_context_equal(
+			compatibility::get_dpi_awareness_context(hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE))
+			children = GetAllChildWindows(hwnd);
+		if (!children.empty()) for (auto& i : children) SendMessageW(i, WM_W32OOP_RESERVED_MESSAGE, 0x02E2, 0);
 		update_dpi_scale_factor((float)HIWORD(ev.wParam) / 96.0f, false);
+		update_font();
 		// 顶层窗口按系统建议的矩形调整物理尺寸，保持逻辑尺寸不变。
 		const RECT* suggested = reinterpret_cast<const RECT*>(ev.lParam);
-		if (suggested) {
-			SetWindowPos(hwnd, nullptr,
-				suggested->left, suggested->top,
-				suggested->right - suggested->left,
-				suggested->bottom - suggested->top,
+		RECT temp{};
+		if (suggested && util::memory::MemoryChecker().read(suggested, &temp)) {
+			SetWindowPos(hwnd, nullptr, temp.left, temp.top,
+				temp.right - temp.left, temp.bottom - temp.top,
 				SWP_NOZORDER | SWP_NOACTIVATE);
 		}
-		update_font();
-		post(WM_SIZE); // relayout
+		post(WM_W32OOP_RESERVED_MESSAGE, WM_SIZE); // relayout
 		ev.returnValue(0);
 	});
 }
@@ -1280,7 +1295,19 @@ LRESULT Window::destroy_handler_last_internal(WPARAM wParam, LPARAM lParam) {
 
 void Window::addEventListener(msg_t msg, function<void(EventData&)> handler) {
 	if (GetCurrentThreadId() != owner()) {
-		throw window_dangerous_thread_operation_exception("Not allowed to change event handlers outside the owner thread!");
+		throw window_dangerous_thread_operation_exception(
+			"Not allowed to change event handlers outside the owner thread!");
+	}
+	if (msg == WM_W32OOP_RESERVED_MESSAGE) {
+		if (get_global_option(Option_DebugMode)) {
+			OutputDebugStringW((L"[w32oop::ui::Window]: We've noticed that you are attempting to add event"
+				L" listener for message " + to_wstring(WM_W32OOP_RESERVED_MESSAGE) + L", which is reserved"
+				L" by the framework. Please try to avoid using it. If you extremely need it, you can also "
+				L"edit the value of WM_W32OOP_RESERVED_MESSAGE (but usually avoid doing that). Otherwise, "
+				L"you need to update your application code to not use this value."
+			).c_str());
+		}
+		throw window_message_is_reserved_exception();
 	}
 	auto it = __message_router.try_emplace(msg).first;
 	it->second.emplace_back(std::move(handler));
@@ -1288,14 +1315,16 @@ void Window::addEventListener(msg_t msg, function<void(EventData&)> handler) {
 
 void Window::removeEventListener(msg_t msg) {
 	if (GetCurrentThreadId() != owner()) {
-		throw window_dangerous_thread_operation_exception("Not allowed to change event handlers outside the owner thread!");
+		throw window_dangerous_thread_operation_exception(
+			"Not allowed to change event handlers outside the owner thread!");
 	}
 	__message_router.erase(msg);
 }
 
 void Window::removeEventListener(msg_t msg, function<void(EventData&)> handler) {
 	if (GetCurrentThreadId() != owner()) {
-		throw window_dangerous_thread_operation_exception("Not allowed to change event handlers outside the owner thread!");
+		throw window_dangerous_thread_operation_exception(
+			"Not allowed to change event handlers outside the owner thread!");
 	}
 	auto mapIt = __message_router.find(msg);
 	if (mapIt == __message_router.end()) return;
@@ -1317,11 +1346,15 @@ void Window::removeEventListener(msg_t msg, function<void(EventData&)> handler) 
 }
 
 
-bool Window::hotkey_handler_contains(bool ctrl, bool shift, bool alt, int vk_code, HotKeyOptions::Scope scope, Window* source) {
+bool Window::hotkey_handler_contains(
+	bool ctrl, bool shift, bool alt, int vk_code,
+	HotKeyOptions::Scope scope, Window* source
+) {
 	lock_guard lock(hotkey_handlers_mutex);
 	for (auto& pair : hotkey_handlers) {
 		auto& item = pair.first;
-		if (item.ctrl == ctrl && item.alt == alt && item.shift == shift && item.vk == vk_code && item.scope == scope) {
+		if (item.ctrl == ctrl && item.alt == alt && item.shift == shift &&
+			item.vk == vk_code && item.scope == scope) {
 			if (scope != HotKeyOptions::Scope::Windowed) return true;
 			if (item.source == source) return true;
 		}
@@ -1355,13 +1388,18 @@ void Window::register_hot_key(
 	hotkey_handlers.insert(make_pair(options, callback));
 }
 
-void Window::remove_hot_key(bool ctrl, bool alt, bool shift, int vk_code, HotKeyOptions::Scope scope, Window* source) {
+void Window::remove_hot_key(
+	bool ctrl, bool alt, bool shift, int vk_code,
+	HotKeyOptions::Scope scope, Window* source
+) {
 	lock_guard lock(hotkey_handlers_mutex);
 	if (!hotkey_handler_contains(ctrl, alt, shift, vk_code, scope)) {
 		return;
 	}
 	for (auto& pair : hotkey_handlers) {
-		if (pair.first.ctrl == ctrl && pair.first.alt == alt && pair.first.shift == shift && pair.first.vk == vk_code && pair.first.scope == scope && (source ? (pair.first.source == source) : true)) {
+		if (pair.first.ctrl == ctrl && pair.first.alt == alt && pair.first.shift == shift &&
+			pair.first.vk == vk_code && pair.first.scope == scope &&
+			(source ? (pair.first.source == source) : true)) {
 			hotkey_handlers.erase(pair.first);
 			break;
 		}
@@ -1396,7 +1434,8 @@ void Window::alert(std::wstring content, std::optional<std::wstring> title, PCWS
 	dialog::alert(hwnd, content, myTitle, icon);
 }
 
-bool Window::confirm(std::wstring content, std::optional<std::wstring> title, std::optional<std::wstring> instruction, PCWSTR icon) {
+bool Window::confirm(std::wstring content, std::optional<std::wstring> title,
+	std::optional<std::wstring> instruction, PCWSTR icon) {
 	validate_hwnd();
 	validate_thread();
 	std::wstring myTitle = title.value_or(text());

@@ -116,6 +116,7 @@ public:
 		Option_QuitWhenWindowAllClosed,
 		Option_DisableFrameworkDpiVirtualization,
 		Option_DisableFrameworkFocusManagement,
+		Option_DisableNonClientDpiScaling,
 		Option_Count,
 	};
 	using msg_t = ULONGLONG;
@@ -566,6 +567,7 @@ private:
 	// 消息处理函数
 	LRESULT _MyWndProc(UINT msg, WPARAM wParam, LPARAM lParam);
 	void _MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam);
+	LRESULT _FrameworkInternalDispatch(WPARAM wParam, LPARAM lParam);
 	LRESULT dispatchMessageToWindowAndGetResult(msg_t msg, WPARAM wParam, LPARAM lParam, bool isNotification = false);
 	void _RunScheduledInvokeLaterTask(UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -706,13 +708,6 @@ public:
 #define w32oop_ui_window_move_assignment_start(otherName) if (this == &otherName) w32oop_ui_window_move_assignment_end()
 
 #pragma endregion
-
-package internal declare;
-UINT get_system_dpi();
-UINT get_window_dpi(HWND hwnd);
-float system_dpi_scale_factor();
-
-endpackage;
 
 
 endpackage;
