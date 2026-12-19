@@ -83,7 +83,7 @@ namespace w32oop::ui::compatibility {
 		return DPI_AWARENESS_CONTEXT_UNAWARE;
 	}
 
-	BOOL are_dpi_awareness_context_equal(DPI_AWARENESS_CONTEXT a, DPI_AWARENESS_CONTEXT b) {
+	BOOL are_dpi_awareness_contexts_equal(DPI_AWARENESS_CONTEXT a, DPI_AWARENESS_CONTEXT b) {
 		static auto pf = (decltype(&::AreDpiAwarenessContextsEqual))
 			GetProcAddress(user32, "AreDpiAwarenessContextsEqual");
 		if (pf) return pf(a, b);

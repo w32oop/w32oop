@@ -20,7 +20,7 @@ namespace w32oop::ui::compatibility {
 
 	// for < Windows 10 1607
 	DPI_AWARENESS_CONTEXT get_dpi_awareness_context(HWND hwnd);
-	BOOL are_dpi_awareness_context_equal(DPI_AWARENESS_CONTEXT a, DPI_AWARENESS_CONTEXT b);
+	BOOL are_dpi_awareness_contexts_equal(DPI_AWARENESS_CONTEXT a, DPI_AWARENESS_CONTEXT b);
 	BOOL enable_nonclient_dpi_scaling(HWND hwnd);
 }
 

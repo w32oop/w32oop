@@ -10,7 +10,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #endif
 
 #include "../Core/w32def.hpp"
-#include "../Core/w32handle.hpp"
 #include <winhttp.h>
 
 

@@ -870,7 +870,7 @@ void Window::_MyInternalWndProc(UINT msg, WPARAM wParam, LPARAM lParam) {
 		if (
 			!get_global_option(Option_DisableNonClientDpiScaling) &&
 			!(GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD) &&
-			compatibility::are_dpi_awareness_context_equal(
+			compatibility::are_dpi_awareness_contexts_equal(
 				compatibility::get_dpi_awareness_context(hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE)
 		) {
 			if (compatibility::enable_nonclient_dpi_scaling(hwnd)) {
@@ -1236,7 +1236,7 @@ void Window::m_onCreated() {
 		std::vector<HWND> children;
 		// 如果不是 PMv2 ，子控件会收不到 02E2 导致布局错误，需要手动通知子控件
 		// (但仅用于 framework DPI 处理，如果不是 PMv2 不应该发送假的系统消息)
-		if (compatibility::are_dpi_awareness_context_equal(
+		if (compatibility::are_dpi_awareness_contexts_equal(
 			compatibility::get_dpi_awareness_context(hwnd), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE))
 			children = GetAllChildWindows(hwnd);
 		if (!children.empty()) for (auto& i : children) SendMessageW(i, WM_W32OOP_RESERVED_MESSAGE, 0x02E2, 0);

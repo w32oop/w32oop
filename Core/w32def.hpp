@@ -87,4 +87,5 @@ namespace w32oop {
 }
 
 #include "./publicdef.hpp"
+#include "./w32handle.hpp"
 

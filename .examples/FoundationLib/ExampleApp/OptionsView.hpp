@@ -18,7 +18,8 @@ protected:
 		EnableGlobalHotkey,
 		QuitWhenWindowAllClosed,
 		DisableFrameworkDpiVirtualization,
-		DisableFrameworkFocusManagement;
+		DisableFrameworkFocusManagement,
+		DisableNonClientDpiScaling;
 	Button reloop, rerun, runnew;
 
 	COLORREF get_window_background_color() override {
@@ -51,13 +52,14 @@ protected:
 		DefineOption(QuitWhenWindowAllClosed, EnableGlobalHotkey, "*");
 		DefineOption(DisableFrameworkDpiVirtualization, QuitWhenWindowAllClosed, "**");
 		DefineOption(DisableFrameworkFocusManagement, DisableFrameworkDpiVirtualization, "");
+		DefineOption(DisableNonClientDpiScaling, DisableFrameworkFocusManagement, "*");
 
 		reloop.create(this, L"Rerun Message Loop");
 		reloop.onClick([this](EventData&) {
 			PostQuitMessage(0x1001);
 		});
 		layout.define(reloop).constraintStart_toStartOf(nullptr).constraintEnd_toEndOf(nullptr)
-			.constraintTop_toBottomOf(DisableFrameworkFocusManagement)
+			.constraintTop_toBottomOf(DisableNonClientDpiScaling)
 			.width(ConstraintLayout::MATCH_CONSTRAINT).height(30).marginTop(10);
 
 		rerun.create(this, L"Recreate Application");
