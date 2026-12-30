@@ -542,6 +542,11 @@ int WINAPI wWinMain(
 	UNREFERENCED_PARAMETER(hPrevInstance);
 	UNREFERENCED_PARAMETER(pCmdLine);
 
+	INITCOMMONCONTROLSEX icce{};
+	icce.dwSize = sizeof(icce);
+	icce.dwICC = ICC_ALL_CLASSES;
+	InitCommonControlsEx(&icce);
+
 	SimpleFileExplorerWindow window;
 	window.create();
 	window.set_main_window();

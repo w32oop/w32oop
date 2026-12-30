@@ -15,11 +15,11 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #ifndef W32USE_NO_CORE
 // Use core
 #include "./Core/w32def.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using w32oop::w32Object;
 using namespace w32oop::def;
 using w32oop::w32oop_exception;
-#endif
+}
 #endif
 
 
@@ -28,9 +28,9 @@ using w32oop::w32oop_exception;
 #include "./Concurrency/Process.hpp"
 #include "./Concurrency/Thread.hpp"
 #include "./Concurrency/EventObject.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using namespace w32oop::concurrency;
-#endif
+}
 #endif
 
 
@@ -44,13 +44,13 @@ using namespace w32oop::concurrency;
 #include "./GUI/Menu.hpp"
 #include "./GUI/TrayIcon.hpp"
 #include "./GUI/ParseColor.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using namespace w32oop::ui;
-#endif
+}
 #include "./GUI/FoundationLib.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using namespace w32oop::ui::foundation;
-#endif
+}
 #ifndef W32USE_PUBLIC_API_ONLY
 #include "./GUI/InternalMessageBox.hpp"
 #endif
@@ -62,9 +62,9 @@ using namespace w32oop::ui::foundation;
 #include "./IO/File.hpp"
 #include "./IO/PipeServer.hpp"
 #include "./IO/PipeClient.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using namespace w32oop::io;
-#endif
+}
 #endif
 
 
@@ -72,9 +72,9 @@ using namespace w32oop::io;
 // Use Network
 #include "./Network/HttpResponse.hpp"
 #include "./Network/HttpRequest.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using namespace w32oop::network;
-#endif
+}
 #endif
 
 
@@ -83,13 +83,13 @@ using namespace w32oop::network;
 #include "./System/Clipboard.hpp"
 #include "./System/Service.hpp"
 #include "./System/Registry.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using w32oop::system::ClipboardSession;
 using w32oop::system::Service;
 using w32oop::system::ServiceManager;
 using w32oop::system::RegistryKey;
 using w32oop::system::RegistryValue;
-#endif
+}
 #ifndef W32USE_NO_HOOKS
 // Use Hooks
 #include "./System/Hooks.hpp"
@@ -108,11 +108,14 @@ using w32oop::system::RegistryValue;
 #include "./Utility/StringUtil/operations.hpp"
 #ifndef W32USE_NO_ERRCHECK
 #include "./Utility/ErrCheck.hpp"
-#ifdef W32USE_SIMPLE
+namespace simplew32 {
 using w32oop::util::ErrorChecker;
-#endif
+}
 #endif
 #endif
 
 
+#ifdef W32USE_SIMPLE
+using namespace simplew32;
+#endif
 

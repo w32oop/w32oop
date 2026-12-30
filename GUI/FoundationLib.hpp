@@ -291,7 +291,7 @@ protected:
 		WINDOW_EVENT_HANDLER_SUPER(BaseSystemWindow);
 		addEventListener(WM_KEYDOWN, [this](EventData& data) {
 			if (data.hwnd != this->hwnd) return;
-			if (data.wParam == VK_ESCAPE) data.preventDefault(); // otherwise parent window will be f**ked
+			if (data.wParam == VK_ESCAPE && (get_style() & ES_MULTILINE)) data.preventDefault(); // otherwise parent window will be f**ked
 		});
 		WINDOW_add_notification_handler(EN_CHANGE, onEditChanged);
 	}

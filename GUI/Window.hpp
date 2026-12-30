@@ -197,7 +197,7 @@ protected:
 	// 虚函数：判断窗口类是否已注册（控件类可覆盖此方法）
 	virtual bool class_registered() const {
 		WNDCLASSEXW wc{};
-		return (bool)GetClassInfoExW(GetModuleHandleW(NULL), class_name_.c_str(), &wc);
+		return (bool)GetClassInfoExW(GetModuleHandleW(NULL), get_class_name().c_str(), &wc);
 	}
 
 protected:
@@ -227,7 +227,6 @@ public:
 	}
 
 private:
-	std::wstring class_name_;
 	virtual void register_class_if_needed();
 	DWORD _owner = 0;
 

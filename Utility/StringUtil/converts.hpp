@@ -13,30 +13,30 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 
 namespace w32oop::util::str::converts {
-	inline std::wstring str_wstr(const std::string& str) {
+	inline std::wstring str_wstr(const std::string& str, UINT codePage = CP_ACP) {
 		if (str.empty()) return std::wstring();
 		if (str.size() > static_cast<std::size_t>(INT_MAX)) return std::wstring();
 
 		const int n = static_cast<int>(str.size());
-		int len = MultiByteToWideChar(CP_ACP, 0, str.c_str(), n, nullptr, 0);
+		int len = MultiByteToWideChar(codePage, 0, str.c_str(), n, nullptr, 0);
 		if (len <= 0) return std::wstring();
 
 		std::wstring result(static_cast<std::size_t>(len), L'\0');
-		MultiByteToWideChar(CP_ACP, 0, str.c_str(), n, result.data(), len);
+		MultiByteToWideChar(codePage, 0, str.c_str(), n, result.data(), len);
 		return result;
 	}
 
-	inline std::string wstr_str(const std::wstring& wstr) {
+	inline std::string wstr_str(const std::wstring& wstr, UINT codePage = CP_ACP) {
 		if (wstr.empty()) return std::string();
 		if (wstr.size() > static_cast<std::size_t>(INT_MAX)) return std::string();
 
 		const int n = static_cast<int>(wstr.size());
-		int len = WideCharToMultiByte(CP_ACP, 0, wstr.c_str(), n,
+		int len = WideCharToMultiByte(codePage, 0, wstr.c_str(), n,
 			nullptr, 0, nullptr, nullptr);
 		if (len <= 0) return std::string();
 
 		std::string result(static_cast<std::size_t>(len), '\0');
-		WideCharToMultiByte(CP_ACP, 0, wstr.c_str(), n,
+		WideCharToMultiByte(codePage, 0, wstr.c_str(), n,
 			result.data(), len, nullptr, nullptr);
 		return result;
 	}

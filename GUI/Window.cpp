@@ -161,6 +161,7 @@ namespace {
 
 void Window::register_class_if_needed() {
 	if (!class_registered()) {
+		std::wstring class_name_ = get_class_name();
 		auto& registry = class_background_brushes();
 		HBRUSH background = NULL;
 		// 在加锁前调用虚函数，避免用户重写实现里再次创建窗口时死锁。
@@ -208,7 +209,7 @@ HWND Window::new_window() {
 	// 构造器/调用方传入的是逻辑尺寸与坐标，创建时按DPI缩放系数换算为物理像素。
 	return CreateWindowExW(
 		setup_info->styleEx,
-		class_name_.c_str(),
+		get_class_name().c_str(),
 		setup_info->title.c_str(),
 		setup_info->style,
 		scaled(setup_info->x), scaled(setup_info->y),
@@ -283,7 +284,6 @@ Window::Window() {
 #define WINDOW_PROCESS_OBJECT_MEMBERS(use) \
 use(setup_info, other), \
 use(window_font, other), \
-use(class_name_, other), \
 use(__message_router, other), \
 use(__invokeLaterList, other)
 
@@ -348,11 +348,11 @@ void Window::create() {
 	if (_created) throw window_already_initialized_exception();
 	if (!setup_info) throw window_illegal_state_exception();
 	transfer_ownership();
-	class_name_ = get_class_name();
 	register_class_if_needed();
+	wstring class_name = get_class_name();
 	if (get_global_option(Option_DebugMode)) {
 		OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Creating window `")
-			+ class_name_ + L"` with style `"
+			+ class_name + L"` with style `"
 			+ std::to_wstring(int(setup_info->style)) + L"` exstyle `"
 			+ std::to_wstring(int(setup_info->styleEx)) + L"` and title `"
 			+ setup_info->title + L"`\n").c_str());
@@ -362,7 +362,7 @@ void Window::create() {
 		if (get_global_option(Option_DebugMode)) {
 			OutputDebugStringW((std::wstring(L"[w32oop::ui::Window]: Cannot create window!! ")
 				+ std::to_wstring(GetLastError())
-				+ L" where CLASS_NAME = " + class_name_ + L"\n").c_str());
+				+ L" where CLASS_NAME = " + class_name + L"\n").c_str());
 		}
 		throw window_creation_failure_exception();
 	}

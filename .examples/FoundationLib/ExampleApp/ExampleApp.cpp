@@ -98,7 +98,7 @@ int WINAPI wWinMain(
 {
 	UNREFERENCED_PARAMETER(hInstance);
 	UNREFERENCED_PARAMETER(hPrevInstance);
-
+	
 	Window::set_global_option(Window::Option_DebugMode, 1);
 
 	std::wstring action = pCmdLine;
